@@ -40,6 +40,8 @@ data class NodeSettings(
     val useAsk: Boolean = true,
     val useProbe: Boolean = true,
     val useAnnounce: Boolean = true,
+    /** Experimental, so off until switched on. */
+    val useLinkTest: Boolean = false,
     /** When the last announce went out, so restarting does not use up a repeater's allowance. */
     val lastAnnounceMs: Long = 0,
     /** Addresses that have had a path request answered over the radio. */
@@ -69,6 +71,7 @@ class NodeSettingsRepository @Inject constructor(private val dataStore: DataStor
         val USE_ASK = booleanPreferencesKey("node_use_ask")
         val USE_PROBE = booleanPreferencesKey("node_use_probe")
         val USE_ANNOUNCE = booleanPreferencesKey("node_use_announce")
+        val USE_LINK = booleanPreferencesKey("node_use_link_test")
         val LAST_ANNOUNCE = longPreferencesKey("node_last_announce")
         val ANCHORS = stringSetPreferencesKey("node_anchors")
     }
@@ -89,6 +92,7 @@ class NodeSettingsRepository @Inject constructor(private val dataStore: DataStor
             useAsk = p[USE_ASK] ?: true,
             useProbe = p[USE_PROBE] ?: true,
             useAnnounce = p[USE_ANNOUNCE] ?: true,
+            useLinkTest = p[USE_LINK] ?: false,
             lastAnnounceMs = p[LAST_ANNOUNCE] ?: 0L,
             anchors = p[ANCHORS].orEmpty(),
             autoPing = p[AUTO] ?: true,
@@ -125,6 +129,7 @@ class NodeSettingsRepository @Inject constructor(private val dataStore: DataStor
     suspend fun setUseAsk(v: Boolean) = dataStore.edit { it[USE_ASK] = v }
     suspend fun setUseProbe(v: Boolean) = dataStore.edit { it[USE_PROBE] = v }
     suspend fun setUseAnnounce(v: Boolean) = dataStore.edit { it[USE_ANNOUNCE] = v }
+    suspend fun setUseLinkTest(v: Boolean) = dataStore.edit { it[USE_LINK] = v }
     suspend fun setLastAnnounce(v: Long) = dataStore.edit { it[LAST_ANNOUNCE] = v }
     suspend fun addAnchors(hashes: List<String>) = dataStore.edit { p ->
         if (hashes.isNotEmpty()) {

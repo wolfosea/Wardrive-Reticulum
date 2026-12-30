@@ -73,7 +73,7 @@ fun NodePingCard(
 
             Text("How a ping finds repeaters", style = MaterialTheme.typography.titleSmall)
             Text(
-                "With Ping + Listen, the first two take turns on the timer. A single Ping tries both at once. " +
+                "With Ping + Listen, the methods take turns on the timer. A single Ping tries them all at once. " +
                     "Listen only sends nothing.",
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -95,6 +95,13 @@ fun NodePingCard(
                     "because repeaters ignore frequent announces.",
                 s.useAnnounce,
             ) { viewModel.save { setUseAnnounce(it) } }
+            Method(
+                "Radio link test (experimental)",
+                "Calls out on an open address. Radios in direct range running a link test responder, such as " +
+                    "Rrptr repeaters, answer with their signal both ways. Not encrypted or signed, and at most " +
+                    "once every 15 seconds.",
+                s.useLinkTest,
+            ) { viewModel.save { setUseLinkTest(it) } }
 
             Text("Privacy zone", style = MaterialTheme.typography.titleSmall)
             Text(

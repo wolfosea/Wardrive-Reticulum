@@ -17,10 +17,12 @@ RNode and your Android phone. Results go on a shared public map.
 
 ## What it does
 - **Three buttons:** Ping (once), Ping + Listen (on a timer), and Listen only (sends nothing).
-- **Finds repeaters for you**, three ways, each with its own switch in Settings:
+- **Finds repeaters for you**, several ways, each with its own switch in Settings:
   - *Ask who's there:* a Reticulum path request that a nearby repeater can answer.
   - *Ping known radios:* radios that have probe replies switched on.
   - *Announce once an hour:* listens for a repeater passing it on.
+  - *Radio link test (experimental, off by default):* calls out to radios in direct range running a
+    responder, such as [Rrptr](https://github.com/dkmr27/Rrptr) repeaters. No address needed.
 - **Signal readings:** RSSI and SNR for each radio that answers.
 - **Shared map:** coverage squares, filters, search and a leaderboard. Squares stay; you can delete your own ping dots on the phone.
 - **Sessions and log:** look back at each drive.

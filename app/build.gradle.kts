@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.wolfosea.wardrivereticulum"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
         // The team's map address, filled in by the GitHub build when the map is deployed.
         val mapUrl = System.getenv("MAP_URL").orEmpty()
             .ifEmpty { providers.gradleProperty("wardriveMapUrl").orNull.orEmpty() }

@@ -89,6 +89,26 @@ class NodePinger @Inject constructor(
     private var lastPingMs = 0L
     private var tick = 0
     @Volatile private var shoutFailed = false
+    private var lastLinkMs = 0L
+    @Volatile private var linkFailed = false
+    /** Link test packets as they arrive, with the hash Columba files their signal reading under. */
+    private val pongs = java.util.concurrent.CopyOnWriteArrayList<Pair<ByteArray, ByteArray>>()
+    private val linkIn by lazy {
+        linkDestination(DestinationDirection.IN).also { dest ->
+            dest.packetCallback = { data: ByteArray, raw: Any ->
+                (raw as? Packet)?.let { pongs.add(data to it.packetHash) }
+            }
+        }
+    }
+    private val linkOut by lazy { linkDestination(DestinationDirection.OUT) }
+
+    private fun linkDestination(direction: DestinationDirection) = Destination.create(
+        identity = null,
+        direction = direction,
+        type = DestinationType.PLAIN,
+        appName = LinkTest.APP_NAME,
+        LinkTest.ASPECT,
+    )
     /** Addresses a path request is out for, and the announces that came back for them. */
     private val wanted: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val answers = java.util.concurrent.CopyOnWriteArrayList<AnnounceFrame>()
@@ -243,14 +263,14 @@ class NodePinger @Inject constructor(
         val manual = NodePingRules.cleanHash(settings.nodeHash)
         val internetHash = NodePingRules.cleanHash(settings.internetNodeHash)
         val hasKey = appSettings.settings.first().sharedInstanceRpcKey.isNotBlank()
-        if (!settings.useAsk && !settings.useProbe && !settings.useAnnounce) {
-            return say("All three ping methods are off in Settings")
+        if (!settings.useAsk && !settings.useProbe && !settings.useAnnounce && !settings.useLinkTest) {
+            return say("All ping methods are off in Settings")
         }
 
         // Once an hour is what repeaters allow. A tap on Ping leaves it for the timer if it can do anything else.
         val announceDue = settings.useAnnounce && hasKey &&
             System.currentTimeMillis() - settings.lastAnnounceMs >= NodePingRules.ANNOUNCE_GAP_MS &&
-            (!manualTap || (!settings.useAsk && !settings.useProbe))
+            (!manualTap || (!settings.useAsk && !settings.useProbe && !settings.useLinkTest))
 
         // Ones that answered in an earlier session count as repliers too, behind this session's.
         settings.answeredNodes.forEach { lastReply.putIfAbsent(it, 1L) }
@@ -281,24 +301,33 @@ class NodePinger @Inject constructor(
             NodePingRules.askAbout(settings.anchors.toList(), others.filter { it != internetHash }, turn)
         }
 
-        // A tap tries asking and probing together. The timer takes them in turns.
+        // A tap tries every method together. The timer takes them in turns.
         var asking = asks.isNotEmpty() && !announceDue
         var probing = ready.isNotEmpty() && !announceDue
-        if (!manualTap && asking && probing) {
-            if (tick++ % 2 == 0) probing = false else asking = false
+        var linking = settings.useLinkTest && hasKey && !announceDue &&
+            android.os.SystemClock.elapsedRealtime() - lastLinkMs >= LinkTest.GAP_MS
+        if (!manualTap) {
+            val ready3 = listOfNotNull("ask".takeIf { asking }, "probe".takeIf { probing }, "link".takeIf { linking })
+            if (ready3.size > 1) {
+                val pick = ready3[tick++ % ready3.size]
+                asking = pick == "ask"
+                probing = pick == "probe"
+                linking = pick == "link"
+            }
         }
         val targets = if (!probing) emptyList() else
             NodePingRules.targets(ready.map { it.first }, lastReply, turn, manual) { hash ->
                 runCatching { Transport.hopsTo(hash.hexToByteArray()) }.getOrNull() ?: Int.MAX_VALUE
             }
         turn++
-        if (targets.isEmpty() && !asking && !announceDue) {
+        if (targets.isEmpty() && !asking && !announceDue && !linking) {
             return say(
                 when {
                     !hasKey -> "Paste the radio app key in Settings. It is needed to hear the answers"
                     table == null -> "The radio app did not give its routes. Paste the key again in Settings"
                     settings.useAsk || settings.useProbe ->
                         "Nothing to try: the radio app has ${routes.size} routes (${byRadio.size} by radio), map has ${listed.size} near"
+                    settings.useLinkTest -> "Link test waits 15 seconds between pings"
                     else -> "Only announce is on, and the next one is not due yet"
                 },
             )
@@ -309,6 +338,7 @@ class NodePinger @Inject constructor(
             it.copy(
                 message = when {
                     announceDue -> "Pinging: announce"
+                    linking && !asking && targets.isEmpty() -> "Pinging: link test"
                     asking && targets.isNotEmpty() -> "Pinging: asking and probing"
                     asking -> "Pinging: asking who's there"
                     else -> "Pinging: probing known radios"
@@ -322,9 +352,11 @@ class NodePinger @Inject constructor(
         var internetReply: Reply? = null
         var echo: Echo? = null
         var found: List<Answer> = emptyList()
+        var linked: List<Linked> = emptyList()
         coroutineScope {
             val heardBack = async { if (announceDue) shout(minOf(timeoutSecs, ECHO_WAIT_SECS)) else null }
             val asked = async { if (asking) ask(asks, minOf(timeoutSecs, ECHO_WAIT_SECS)) else emptyList() }
+            val tested = async { if (linking) linkTest(minOf(timeoutSecs, ECHO_WAIT_SECS)) else emptyList() }
             val nodes = targets.mapIndexed { i, hash ->
                 async {
                     // Spaced out so the replies don't talk over each other.
@@ -337,9 +369,10 @@ class NodePinger @Inject constructor(
             internetReply = far.await()
             echo = heardBack.await()
             found = asked.await()
+            linked = tested.await()
         }
         // Nothing left the phone, so this says nothing about coverage.
-        if (announceDue && shoutFailed) {
+        if ((announceDue && shoutFailed) || (linking && linkFailed && !asking && targets.isEmpty())) {
             return say("Not connected to the radio app yet, so no ping was sent")
         }
         if (announceDue) settingsRepository.setLastAnnounce(startMs)
@@ -360,17 +393,18 @@ class NodePinger @Inject constructor(
             ?: if (announceDue) HeardRadio(REPEATER, null, null, false) else null
         // One row for each repeater, however many questions it answered.
         val who = found.map { HeardRadio(it.by, it.signal.rssiDbm, it.signal.snrDb, true, it.hops) }.distinctBy { it.hash }
-        val radios = (who + listOfNotNull(repeat) + named).distinctBy { it.hash }
+        val tested = linked.map { HeardRadio(it.by, it.signal.rssiDbm, it.signal.snrDb, true, 1) }
+        val radios = (tested + who + listOfNotNull(repeat) + named).distinctBy { it.hash }
         val best = answered.minByOrNull { it.second }
         val strongest = radios.filter { it.answered }.maxByOrNull { it.rssi ?: Int.MIN_VALUE }
         val signal = strongest
         // Heard since the last ping, or in the minute before the first one.
         val heard = lastHeardMs > (if (lastPingMs > 0) lastPingMs else startMs - ASKED_MS)
         lastPingMs = startMs
-        val overAir = best != null || echo != null || found.isNotEmpty()
+        val overAir = best != null || echo != null || found.isNotEmpty() || linked.isNotEmpty()
         val result = NodePingRules.result(overAir, internetReply != null, heard)
         val replied = result == PingResult.RF || result == PingResult.INTERNET
-        val responder = who.firstOrNull()?.hash ?: best?.first ?: internetHash?.takeIf { internetReply != null }
+        val responder = tested.firstOrNull()?.hash ?: who.firstOrNull()?.hash ?: best?.first ?: internetHash?.takeIf { internetReply != null }
         // A repeat does not say who sent it, so it is stored as radio 0.
         val responderId = responder?.substring(0, 8)?.toLong(16)?.toInt() ?: REPEATER_ID.takeIf { echo != null }
         dao.insert(
@@ -379,7 +413,7 @@ class NodePinger @Inject constructor(
                 session = session, seq = nextSeq(),
                 responderId = responderId,
                 ulRssiDbm = null, ulSnrDb = null, txPowerDbm = null,
-                rttMs = internetReply?.rttMs ?: found.minOfOrNull { it.rttMs } ?: best?.second ?: echo?.rttMs,
+                rttMs = internetReply?.rttMs ?: linked.minOfOrNull { it.rttMs } ?: found.minOfOrNull { it.rttMs } ?: best?.second ?: echo?.rttMs,
                 dlRssiDbm = signal?.rssi, dlSnrDb = signal?.snr,
                 net = result.net, radios = HeardRadio.encode(radios),
             ),
@@ -405,6 +439,10 @@ class NodePinger @Inject constructor(
                 message = when (result) {
                     PingResult.INTERNET -> "Reply over RF, and the internet node answered"
                     PingResult.RF -> when {
+                        linked.isNotEmpty() -> linked.first().let { l ->
+                            "${l.name.ifBlank { l.by.take(8) }} answered the link test" +
+                                (l.heardUs?.let { ", heard you at $it dBm" } ?: "")
+                        }
                         who.isNotEmpty() -> "Repeater ${who.first().name} answered" +
                             (who.first().hops?.let { n -> ", route $n hop(s)" } ?: "")
                         echo != null -> "A repeater passed your announce on"
@@ -503,6 +541,44 @@ class NodePinger @Inject constructor(
             val route = routes[dest]
             Answer(dest, NodePingRules.answerer(dest, route?.via), heard.first, route?.hops, heard.second)
         }
+    }
+
+    private class Linked(val by: String, val name: String, val signal: Downlink, val heardUs: Int?, val rttMs: Long)
+
+    /**
+     * Calls out to anyone in direct range. An answer counts only when Columba's radio has a signal
+     * reading for that exact packet, so nothing arriving over another link can pass as radio.
+     */
+    private suspend fun linkTest(timeoutSecs: Int): List<Linked> {
+        linkFailed = true
+        val packet = runCatching {
+            Transport.registerDestination(linkIn)
+            val nonce = Random.nextBytes(4)
+            pongs.clear()
+            Packet.create(linkOut, LinkTest.ping(nonce)) to nonce
+        }.getOrNull() ?: return emptyList()
+        val (ping, nonce) = packet
+        val start = System.currentTimeMillis()
+        val sent = withTimeoutOrNull(5_000L) { runCatching { Transport.outbound(ping) }.getOrDefault(false) }
+        if (sent != true) return emptyList()
+        linkFailed = false
+        lastLinkMs = android.os.SystemClock.elapsedRealtime()
+        val got = LinkedHashMap<String, Linked>()
+        var firstAtMs = 0L
+        while (System.currentTimeMillis() - start < timeoutSecs * 1000L) {
+            delay(500L)
+            for ((data, hash) in pongs) {
+                val pong = LinkTest.pong(data, nonce) ?: continue
+                val by = NodePingRules.probeHashFor(pong.id)
+                if (by in got) continue
+                val signal = signalOf(hash) ?: continue
+                got[by] = Linked(by, pong.name, signal, pong.heardUsRssi, System.currentTimeMillis() - start)
+                if (firstAtMs == 0L) firstAtMs = System.currentTimeMillis()
+            }
+            // Responders wait a random moment, so give the others a few seconds.
+            if (firstAtMs > 0 && System.currentTimeMillis() - firstAtMs > 4_000L) break
+        }
+        return got.values.toList()
     }
 
     private class Echo(val signal: Downlink, val rttMs: Long)
