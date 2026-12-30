@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.RnsWardrive" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.RnsWardrive.Starting" parent="Theme.SplashScreen">
+        <item name="postSplashScreenTheme">@style/Theme.RnsWardrive</item>
+        <item name="windowSplashScreenBackground">@android:color/black</item>
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

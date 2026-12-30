@@ -1,0 +1,240 @@
+export const PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Wardrive Reticulum</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 7L9.5 26M9.5 26L16 12M16 12L22.5 26M22.5 26L29 7' stroke='%23b5b2ad' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='3' cy='7' r='2.9' fill='%23CCFF66'/%3E%3Ccircle cx='9.5' cy='26' r='2.9' fill='%2300C000'/%3E%3Ccircle cx='16' cy='12' r='3.4' fill='%23f59e0b'/%3E%3Ccircle cx='22.5' cy='26' r='2.9' fill='%2300C000'/%3E%3Ccircle cx='29' cy='7' r='2.9' fill='%23CCFF66'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin=""></script>
+<style>
+  :root{--bg:#141312;--panel:#1e1d1cbf;--raise:#292826b3;--line:#393734;--text:#f2f1ef;--muted:#b5b2ad;--accent:#f59e0b}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}
+  #map{position:absolute;inset:0;background:var(--bg)}
+  .dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) sepia(.05)}
+  .card{position:absolute;z-index:1000;background:var(--panel);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px #0008}
+  #top{left:8px;right:8px;top:8px;max-width:420px;padding:8px}
+  #top b{display:flex;align-items:center;gap:10px;margin:0 2px 8px;color:var(--text);font-size:17px}
+  input,select,button{font:inherit;color:var(--text);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:8px}
+  button{cursor:pointer}
+  #find{display:flex;gap:6px}
+  #find input{flex:1;min-width:0;font-size:16px}
+  #hits button{display:block;width:100%;text-align:left;margin-top:6px}
+  #panel{left:8px;right:8px;bottom:24px;max-width:420px;padding:10px;max-height:55%;overflow:auto}
+  #toggle{width:100%;display:flex;justify-content:space-between}
+  #body{margin-top:8px}
+  .closed #body{display:none}
+  .types{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .types button{display:flex;align-items:center;gap:8px;text-align:left}
+  .types button.off{opacity:.4}
+  .types em{margin-left:auto;font-style:normal;color:var(--muted)}
+  i{flex:none;width:14px;height:14px;border-radius:4px}
+  .row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .row>*{flex:1}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;margin-top:8px;color:var(--muted);font-size:12px}
+  .stats strong{display:block;color:var(--text);font-size:17px}
+  #status,#clean{display:block;margin-top:8px;color:var(--muted);font-size:12px}
+  .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+  .leaflet-control-zoom{display:none}
+</style>
+</head>
+<body class="dark">
+<div id="map"></div>
+<div id="top" class="card">
+  <b><svg width='40' height='40' aria-hidden='true' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 7L9.5 26M9.5 26L16 12M16 12L22.5 26M22.5 26L29 7' stroke='#b5b2ad' stroke-width='2' stroke-linecap='round' fill='none'/><circle cx='3' cy='7' r='2.9' fill='#CCFF66'/><circle cx='9.5' cy='26' r='2.9' fill='#00C000'/><circle cx='16' cy='12' r='3.4' fill='#f59e0b'/><circle cx='22.5' cy='26' r='2.9' fill='#00C000'/><circle cx='29' cy='7' r='2.9' fill='#CCFF66'/></svg>Wardrive Reticulum</b>
+  <form id="find"><input id="q" type="search" placeholder="Search a town or address" aria-label="Search for a location"><button>Search</button></form>
+  <div id="hits"></div>
+</div>
+<div id="panel" class="card">
+  <button id="toggle"><span>Coverage key and filters</span><span>&#9662;</span></button>
+  <div id="body">
+    <div class="types" id="types"></div>
+    <div class="row">
+      <select id="age" aria-label="Age"><option value="0">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option></select>
+      <select id="view" aria-label="View"><option value="300">Squares 300 m</option><option value="100">Squares 100 m</option><option value="0">Single pings</option></select>
+    </div>
+    <div class="row">
+      <select id="base" aria-label="Map style"><option value="dark">Dark</option><option value="std">Standard</option><option value="topo">Topographic</option><option value="sat">Satellite</option></select>
+      <button id="me">My location</button>
+    </div>
+    <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
+    <div class="stats">
+      <div><strong id="sPings">0</strong>pings</div><div><strong id="sRate">0%</strong>answered</div>
+      <div><strong id="sCells">0</strong>squares</div><div><strong id="sNodes">0</strong>nodes</div>
+    </div>
+    <div id="status"></div>
+    <a href="#" id="clean">Admin: remove points</a>
+  </div>
+</div>
+<script>
+// Best first: a square takes the colour of the best thing that happened in it.
+const TYPES = [
+  {id:"net", name:"RF + internet", color:"#00C000", about:"Answered over radio, and the internet side answered too"},
+  {id:"rf", name:"RF link", color:"#FFD600", about:"A node answered over radio"},
+  {id:"rx", name:"Heard only", color:"#9C27B0", about:"A radio was heard, but no ping was answered"},
+  {id:"none", name:"No signal", color:"#D32F2F", about:"Nothing heard and no answer"}
+];
+const $ = id => document.getElementById(id);
+const map = L.map("map", {preferCanvas:true}).setView([-33.8688, 151.2093], 12);
+const osm = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const BASES = {
+  dark: [osm, "&copy; OpenStreetMap contributors", 19],
+  std: [osm, "&copy; OpenStreetMap contributors", 19],
+  topo: ["https://tile.opentopomap.org/{z}/{x}/{y}.png", "&copy; OpenStreetMap contributors, SRTM, &copy; OpenTopoMap (CC-BY-SA)", 17],
+  sat: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "Imagery &copy; Esri, Maxar, Earthstar Geographics", 19]
+};
+let base;
+function setBase(k) {
+  if (base) base.remove();
+  base = L.tileLayer(BASES[k][0], {attribution:BASES[k][1], maxNativeZoom:BASES[k][2], maxZoom:19}).addTo(map);
+  document.body.classList.toggle("dark", k === "dark");
+  $("base").value = k;
+  try { localStorage.setItem("base", k); } catch (e) {}
+}
+let saved = "dark";
+try { saved = localStorage.getItem("base") || "dark"; } catch (e) {}
+setBase(BASES[saved] ? saved : "dark");
+const layer = L.layerGroup().addTo(map);
+const hidden = new Set();
+let points = [], after = 0, timer, fitted = false;
+
+function line(el, text) { const d = document.createElement("div"); d.textContent = text; el.appendChild(d); }
+// textContent, never innerHTML: names come from other people's phones.
+function popup(title, lines) {
+  const el = document.createElement("div");
+  const b = document.createElement("b"); b.textContent = title; el.appendChild(b);
+  lines.forEach(t => line(el, t));
+  return el;
+}
+const typeOf = id => TYPES.find(t => t.id === id) || TYPES[3];
+
+function draw() {
+  layer.clearLayers();
+  const days = Number($("age").value);
+  const from = days ? new Date(Date.now() + 36e6 - days * 864e5).toISOString().slice(0, 10) : "";
+  const recent = points.filter(p => p.day >= from);
+  const shown = recent.filter(p => !hidden.has(p.result));
+  const size = Number($("view").value), grid = size || 300, cells = new Map();
+  for (const p of shown) {
+    const dLat = grid / 111320, row = Math.floor(p.lat / dLat);
+    const dLon = dLat / Math.cos((row + .5) * dLat * Math.PI / 180), col = Math.floor(p.lon / dLon);
+    let c = cells.get(row + ":" + col);
+    if (!c) cells.set(row + ":" + col, c = {box:[[row * dLat, col * dLon], [(row + 1) * dLat, (col + 1) * dLon]], list:[]});
+    c.list.push(p);
+  }
+  if (size) for (const c of cells.values()) {
+    const t = TYPES.find(k => c.list.some(p => p.result === k.id)) || TYPES[3];
+    const nodes = [...new Set(c.list.map(p => p.node).filter(Boolean))];
+    const ok = c.list.filter(p => p.result === "rf" || p.result === "net").length;
+    const info = [c.list.length + " pings, " + ok + " answered", "Last: " + c.list.map(p => p.day).sort().pop()];
+    TYPES.forEach(k => { const n = c.list.filter(p => p.result === k.id).length; if (n) info.push(k.name + ": " + n); });
+    if (nodes.length) info.push("Nodes: " + nodes.join(", "));
+    L.rectangle(c.box, {color:t.color, weight:1, fillColor:t.color, fillOpacity:.55}).bindPopup(popup(t.name, info)).addTo(layer);
+  } else for (const p of shown) {
+    const t = typeOf(p.result);
+    const info = [p.day, p.who];
+    if (p.rtt != null) info.push("Reply in " + p.rtt + " ms");
+    if (p.node) info.push("Node " + p.node);
+    L.circleMarker([p.lat, p.lon], {radius:6, color:"#111", weight:1, fillColor:t.color, fillOpacity:1}).bindPopup(popup(t.name, info)).addTo(layer);
+  }
+  TYPES.forEach(t => { $("n-" + t.id).textContent = recent.filter(p => p.result === t.id).length; });
+  const ok = recent.filter(p => p.result === "rf" || p.result === "net").length;
+  $("sPings").textContent = recent.length;
+  $("sRate").textContent = (recent.length ? Math.round(100 * ok / recent.length) : 0) + "%";
+  $("sCells").textContent = cells.size;
+  $("sNodes").textContent = new Set(recent.map(p => p.node).filter(Boolean)).size;
+}
+
+TYPES.forEach(t => {
+  const b = document.createElement("button"), dot = document.createElement("i"), n = document.createElement("em");
+  dot.style.background = t.color; n.id = "n-" + t.id; b.title = t.about;
+  b.append(dot, t.name, n);
+  b.onclick = () => { if (hidden.has(t.id)) hidden.delete(t.id); else hidden.add(t.id); b.classList.toggle("off"); draw(); };
+  $("types").appendChild(b);
+});
+
+async function poll() {
+  clearTimeout(timer);
+  let wait = 15000;
+  try {
+    const r = await fetch("/api/points?after=" + after);
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    for (const p of data.points) { after = p.seq; points.push(p); }
+    if (data.points.length) draw();
+    if (!fitted && data.points.length) { fitted = true; map.fitBounds(data.points.map(p => [p.lat, p.lon]), {maxZoom:15, paddingTopLeft:[24, 110], paddingBottomRight:[24, $("panel").offsetHeight + 40]}); }
+    if (data.points.length === 5000) wait = 200;
+    $("status").textContent = points.length ? "Live. Tap a square for details." : "No pings yet. Be the first.";
+  } catch (e) {
+    $("status").textContent = "Offline, retrying";
+  }
+  timer = setTimeout(poll, wait);
+}
+
+$("age").onchange = $("view").onchange = draw;
+$("base").onchange = e => setBase(e.target.value);
+$("toggle").onclick = () => $("panel").classList.toggle("closed");
+if (innerHeight < 700) $("panel").classList.add("closed");
+$("me").onclick = () => map.locate({setView:true, maxZoom:15});
+map.on("locationerror", () => { $("status").textContent = "Could not get your location"; });
+map.on("click", () => { $("hits").textContent = ""; });
+
+// Searched only when asked, as the OpenStreetMap search service requires.
+$("find").addEventListener("submit", async e => {
+  e.preventDefault();
+  const q = $("q").value.trim(), hits = $("hits");
+  if (!q) return;
+  hits.textContent = "Searching";
+  try {
+    const b = map.getBounds();
+    const box = [b.getWest(), b.getNorth(), b.getEast(), b.getSouth()].join(",");
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=" + encodeURIComponent(q) + "&viewbox=" + box);
+    const found = await r.json();
+    hits.textContent = found.length ? "" : "Nothing found";
+    for (const f of found) {
+      const btn = document.createElement("button");
+      btn.textContent = f.display_name;
+      btn.onclick = () => {
+        const x = f.boundingbox.map(Number);
+        map.fitBounds([[x[0], x[2]], [x[1], x[3]]], {maxZoom:16});
+        hits.textContent = ""; $("q").blur();
+      };
+      hits.appendChild(btn);
+    }
+  } catch (err) { hits.textContent = "Search is unavailable"; }
+});
+
+$("clean").addEventListener("click", async e => {
+  e.preventDefault();
+  const who = prompt("Remove all points from which name? (* removes everything)");
+  if (!who) return;
+  const admin = prompt("Admin code");
+  if (!admin) return;
+  const what = who === "*" ? "all=yes" : "who=" + encodeURIComponent(who);
+  const r = await fetch("/api/points?" + what, {method:"DELETE", headers:{"x-admin-code": admin}});
+  const out = await r.json().catch(() => ({}));
+  if (r.ok) { alert("Removed " + out.removed); location.reload(); } else alert("Not removed: " + (out.error || r.status));
+});
+// Node positions, refreshed as rmap changes. Orange are radio nodes.
+const rnodes = L.layerGroup().addTo(map);
+async function loadRmap() {
+  try {
+    const r = await fetch("/api/rmap");
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    rnodes.clearLayers();
+    for (const [lat, lon, name, radio, kind, info] of data.nodes) {
+      L.circleMarker([lat, lon], {radius: radio ? 7 : 4, color:"#fff", weight: radio ? 2 : 1, fillColor: radio ? "#f59e0b" : "#3b82f6", fillOpacity:1})
+        .bindPopup(popup(name || "Unnamed node", [kind || "Node", ...(info || []), "From rmap.world"])).addTo(rnodes);
+    }
+  } catch (e) {}
+  setTimeout(loadRmap, 6e5);
+}
+$("rmap").onchange = e => { if (e.target.checked) rnodes.addTo(map); else rnodes.remove(); };
+draw();
+poll();
+loadRmap();
+</script>
+</body>
+</html>`;

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Clear-text HTTP is allowed only to this phone itself: the offline map downloader fetches its saved
+     style from a loopback server (see LocalStyleServer). Everything else keeps Android's default for
+     this target version (HTTPS only), exactly as before this file existed. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

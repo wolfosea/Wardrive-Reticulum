@@ -1,0 +1,82 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  # Tests the map server and, once the Cloudflare secrets are set, deploys it.
+  map-server:
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm test
+        working-directory: server
+      - name: Deploy the shared map
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_CODE: ${{ secrets.ADMIN_CODE }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "No Cloudflare key set yet, so the map was not deployed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            ./server/deploy.sh
+          fi
+  build:
+    needs: map-server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: true
+      - name: Load the signing key, if one is set
+        env:
+          KEY: ${{ secrets.SIGNING_KEY_BASE64 }}
+        run: |
+          if [ -n "$KEY" ]; then
+            printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/team.keystore"
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/team.keystore" >> "$GITHUB_ENV"
+          fi
+      - name: Test and build the app
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          MAP_URL: ${{ needs.map-server.outputs.url }}
+        run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wardrive-reticulum-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+  # A tag such as v0.1 puts the built app on the releases page.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wardrive-reticulum-apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$(ls *.apk | head -1)" "wardrive-reticulum-${GITHUB_REF_NAME}.apk"
+          gh release create "$GITHUB_REF_NAME" "wardrive-reticulum-${GITHUB_REF_NAME}.apk" -R "$GITHUB_REPOSITORY" --prerelease \
+            --title "Wardrive Reticulum ${GITHUB_REF_NAME} (early test)" \
+            --notes "Early test build. See docs/SETUP.md to get started, and open an issue with field reports."
+

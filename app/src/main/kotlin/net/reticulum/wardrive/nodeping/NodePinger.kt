@@ -1,0 +1,601 @@
+package net.reticulum.wardrive.nodeping
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import net.reticulum.wardrive.data.SettingsRepository
+import net.reticulum.wardrive.data.local.WardriveSampleDao
+import net.reticulum.wardrive.probe.Downlink
+import net.reticulum.wardrive.rns.AnnounceFrame
+import net.reticulum.wardrive.rns.RadioTap
+import net.reticulum.wardrive.rns.RpcDownlinkLookup
+import net.reticulum.wardrive.rns.SharedInstanceRpcClient
+import net.reticulum.wardrive.data.local.WardriveSampleEntity
+import network.reticulum.common.DestinationDirection
+import network.reticulum.common.DestinationType
+import network.reticulum.destination.Destination
+import network.reticulum.identity.Identity
+import network.reticulum.packet.Packet
+import network.reticulum.packet.PacketReceipt
+import network.reticulum.transport.AnnounceHandler
+import network.reticulum.transport.Transport
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.random.Random
+
+data class NodePingStatus(
+    val sent: Int = 0,
+    val replied: Int = 0,
+    val lost: Int = 0,
+    val message: String = "",
+    /** This session's results, for the small counters on the map. */
+    val net: Int = 0,
+    val rf: Int = 0,
+    val heardOnly: Int = 0,
+    val none: Int = 0,
+    /** The radios pinged this session, the most recent six, each with its latest result. */
+    val radios: List<HeardRadio> = emptyList(),
+    val lastRssiDbm: Int? = null,
+    /** Phone uptime, in ms, of the last ping sent and of the next timed one. 0 when there is none. */
+    val pingedAtMs: Long = 0,
+    val nextPingAtMs: Long = 0,
+    /** Auto-ping is holding back until you move away from where you already pinged. */
+    val waitingToMove: Boolean = false,
+)
+
+/**
+ * Pings Reticulum nodes that answer probes, the same way `rnprobe` works. Nodes are found from
+ * their announces or from the list the shared map holds, so nobody has to type an address.
+ */
+private const val PROBE_ASPECT = "rnstransport.probe"
+private const val STAGGER_MS = 1_000L
+private const val ASKED_MS = 60_000L
+private const val ECHO_WAIT_SECS = 15
+/** Columba needs a moment to clear a route before it will ask over the radio again. */
+private const val FORGET_MS = 1_500L
+/** No second map point this close to one already taken this session. */
+private const val MIN_SPACING_M = 20.0
+
+@Singleton
+class NodePinger @Inject constructor(
+    private val dao: WardriveSampleDao,
+    private val settingsRepository: NodeSettingsRepository,
+    private val appSettings: SettingsRepository,
+    private val mapAddresses: MapAddresses,
+) {
+    private val busy = Mutex()
+    private val _status = MutableStateFlow(NodePingStatus())
+    val status: StateFlow<NodePingStatus> = _status.asStateFlow()
+
+    private var session = Random.nextInt()
+    private var seq = 0
+    private var last: Pair<Double, Double>? = null
+    private var turn = 0
+    /** When a node last announced itself without being asked to. */
+    @Volatile private var lastHeardMs = 0L
+    private var lastPingMs = 0L
+    private var tick = 0
+    @Volatile private var shoutFailed = false
+    /** Addresses a path request is out for, and the announces that came back for them. */
+    private val wanted: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val answers = java.util.concurrent.CopyOnWriteArrayList<AnnounceFrame>()
+
+    private val tap: (ByteArray) -> Unit = { raw ->
+        val frame = AnnounceFrame.parse(raw)
+        if (frame != null && frame.relayed && frame.destination in wanted) answers.add(frame)
+    }
+    /** Only ever announced, to see who repeats it. */
+    private val beacon by lazy {
+        Destination.create(
+            identity = Identity.create(),
+            direction = DestinationDirection.IN,
+            type = DestinationType.SINGLE,
+            appName = "wardrive",
+            "ping",
+        )
+    }
+    private val asked = ConcurrentHashMap<String, Long>()
+    /** Addresses a radio repeater should answer on. Tried, but only remembered once one does. */
+    private val guesses: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val lastReply = ConcurrentHashMap<String, Long>()
+    /** Keeps first-seen order, so rows on screen do not jump about. */
+    private val seen = LinkedHashMap<String, Pair<HeardRadio, Long>>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** True while a session runs, so radios heard between pings are noted too. */
+    @Volatile var listening = false
+    @Volatile private var here: Pair<Double, Double>? = null
+    private val spots = java.util.concurrent.CopyOnWriteArrayList<Pair<Double, Double>>()
+
+    fun position(lat: Double, lon: Double) {
+        here = lat to lon
+    }
+
+    fun near(lat: Double, lon: Double): Boolean =
+        spots.any { NodePingRules.distanceMeters(it.first, it.second, lat, lon) < MIN_SPACING_M }
+
+    fun waitingToMove(waiting: Boolean) = _status.update { it.copy(waitingToMove = waiting) }
+
+    @Synchronized private fun nextSeq(): Int = seq++
+
+    private fun note(radio: HeardRadio, atMs: Long) = synchronized(seen) { seen[radio.hash] = radio to atMs }
+
+    private fun shownRadios(): List<HeardRadio> = synchronized(seen) {
+        val newest = seen.values.sortedByDescending { it.second }.take(6).map { it.first.hash }.toSet()
+        seen.values.map { it.first }.filter { it.hash in newest }
+    }
+
+    private val heardAll = AnnounceHandler { destinationHash, identity, _ ->
+        if (listening) {
+            val hash = destinationHash.copyOf()
+            val probe = NodePingRules.probeHashFor(identity.hash)
+            scope.launch { noteHeard(hash, probe) }
+        }
+        false
+    }
+
+    /** A radio announced itself: show its signal, and mark the spot if nothing is marked nearby. */
+    private suspend fun noteHeard(hash: ByteArray, probe: String) {
+        if (!settingsRepository.settings.first().internetOff || columbaInternet() != null) return
+        val hex = hash.joinToString("") { "%02x".format(it) }
+        val now = System.currentTimeMillis()
+        // An answer to our own request can come from a copy stored on the phone.
+        if (now - (asked[hex] ?: 0L) <= ASKED_MS) return
+        // Whoever that was may be a transport node, so try it at the next ping. Listening sends nothing.
+        guesses.add(probe)
+        val path = runCatching { Transport.pathTable[network.reticulum.common.ByteArrayKey(hash)] }.getOrNull()
+        val signal = signalOf(path?.announcePacketHash)
+        val radio = HeardRadio(hex, signal?.rssiDbm, signal?.snrDb, true)
+        note(radio, now)
+        _status.update {
+            it.copy(radios = shownRadios(), lastRssiDbm = radio.rssi ?: it.lastRssiDbm, message = "Heard ${radio.name}")
+        }
+        val spot = here ?: return
+        // While a ping is out, the ping records the spot itself.
+        if (busy.isLocked) return
+        synchronized(spots) {
+            if (near(spot.first, spot.second)) return
+            spots.add(spot)
+        }
+        dao.insert(
+            WardriveSampleEntity(
+                timestampMs = now, lat = spot.first, lon = spot.second, accuracyM = null, provider = "node",
+                session = session, seq = nextSeq(), responderId = null,
+                ulRssiDbm = null, ulSnrDb = null, txPowerDbm = null, rttMs = null,
+                dlRssiDbm = radio.rssi, dlSnrDb = radio.snr,
+                net = PingResult.HEARD.net, radios = HeardRadio.encode(listOf(radio)),
+            ),
+        )
+        _status.update { it.copy(heardOnly = it.heardOnly + 1) }
+    }
+
+    fun newSession() {
+        listening = false
+        here = null
+        spots.clear()
+        session = Random.nextInt()
+        seq = 0
+        last = null
+        lastPingMs = 0L
+        lastHeardMs = 0L
+        tick = 0
+        synchronized(seen) { seen.clear() }
+        _status.value = NodePingStatus(message = "Waiting for a position")
+        listen()
+    }
+
+    fun tell(message: String) = say(message)
+
+    fun nextPingAt(uptimeMs: Long) = _status.update { it.copy(nextPingAtMs = uptimeMs) }
+
+    suspend fun ping(
+        lat: Double,
+        lon: Double,
+        timeoutSecs: Int,
+        minMoveM: Int,
+        force: Boolean = false,
+        manualTap: Boolean = false,
+    ) =
+        withContext(Dispatchers.IO) {
+            if (!busy.tryLock()) return@withContext
+            try {
+                pingLocked(lat, lon, timeoutSecs, minMoveM, force, manualTap)
+            } finally {
+                busy.unlock()
+            }
+        }
+
+    private suspend fun pingLocked(
+        lat: Double,
+        lon: Double,
+        timeoutSecs: Int,
+        minMoveM: Int,
+        force: Boolean,
+        manualTap: Boolean,
+    ) {
+        val settings = settingsRepository.settings.first()
+        if (!settings.internetOff) {
+            return say("Turn internet off in your radio app, then tap the red button")
+        }
+        columbaInternet()?.let { return say("No ping: your radio app still has $it on") }
+        // Registered again each time because restarting the Reticulum stack forgets handlers.
+        listen()
+        val previous = last
+        if (!force && previous != null &&
+            NodePingRules.distanceMeters(previous.first, previous.second, lat, lon) < minMoveM
+        ) {
+            return
+        }
+
+        val manual = NodePingRules.cleanHash(settings.nodeHash)
+        val internetHash = NodePingRules.cleanHash(settings.internetNodeHash)
+        val hasKey = appSettings.settings.first().sharedInstanceRpcKey.isNotBlank()
+        if (!settings.useAsk && !settings.useProbe && !settings.useAnnounce) {
+            return say("All three ping methods are off in Settings")
+        }
+
+        // Once an hour is what repeaters allow. A tap on Ping leaves it for the timer if it can do anything else.
+        val announceDue = settings.useAnnounce && hasKey &&
+            System.currentTimeMillis() - settings.lastAnnounceMs >= NodePingRules.ANNOUNCE_GAP_MS &&
+            (!manualTap || (!settings.useAsk && !settings.useProbe))
+
+        // Ones that answered in an earlier session count as repliers too, behind this session's.
+        settings.answeredNodes.forEach { lastReply.putIfAbsent(it, 1L) }
+        val table = columbaRoutes()
+        val routes = table.orEmpty()
+        val byRadio = routes.filterValues { it.radio }.keys
+        val listed = mapAddresses.near(lat, lon)
+        if (settings.useProbe) {
+            findRepeaters()
+            guesses.addAll(listed)
+        }
+
+        val ready = mutableListOf<Pair<String, Destination>>()
+        if (settings.useProbe) {
+            val known = NodePingRules.candidates(manual, settings.knownNodes + settings.answeredNodes + guesses, internetHash, lastReply)
+            val missing = mutableListOf<String>()
+            for (hash in known) {
+                val dest = destination(hash)
+                if (dest != null) ready += hash to dest else missing += hash
+            }
+            // Ask for a few unheard nodes each time, taking turns so airtime stays low.
+            NodePingRules.takeTurns(missing, turn, NodePingRules.PATHS_PER_PING).forEach { requestPath(it) }
+        }
+        val asks = if (!settings.useAsk || !hasKey) emptyList() else {
+            // Best first: heard here by radio or listed near here, then anything else Columba knows of.
+            val likely = byRadio + listed + settings.knownNodes + settings.answeredNodes + guesses + listOfNotNull(manual)
+            val others = likely.ifEmpty { routes.keys }
+            NodePingRules.askAbout(settings.anchors.toList(), others.filter { it != internetHash }, turn)
+        }
+
+        // A tap tries asking and probing together. The timer takes them in turns.
+        var asking = asks.isNotEmpty() && !announceDue
+        var probing = ready.isNotEmpty() && !announceDue
+        if (!manualTap && asking && probing) {
+            if (tick++ % 2 == 0) probing = false else asking = false
+        }
+        val targets = if (!probing) emptyList() else
+            NodePingRules.targets(ready.map { it.first }, lastReply, turn, manual) { hash ->
+                runCatching { Transport.hopsTo(hash.hexToByteArray()) }.getOrNull() ?: Int.MAX_VALUE
+            }
+        turn++
+        if (targets.isEmpty() && !asking && !announceDue) {
+            return say(
+                when {
+                    !hasKey -> "Paste the radio app key in Settings. It is needed to hear the answers"
+                    table == null -> "The radio app did not give its routes. Paste the key again in Settings"
+                    settings.useAsk || settings.useProbe ->
+                        "Nothing to try: the radio app has ${routes.size} routes (${byRadio.size} by radio), map has ${listed.size} near"
+                    else -> "Only announce is on, and the next one is not due yet"
+                },
+            )
+        }
+
+        val internet = internetHash?.let { hash -> destination(hash).also { if (it == null) requestPath(hash) } }
+        _status.update {
+            it.copy(
+                message = when {
+                    announceDue -> "Pinging: announce"
+                    asking && targets.isNotEmpty() -> "Pinging: asking and probing"
+                    asking -> "Pinging: asking who's there"
+                    else -> "Pinging: probing known radios"
+                },
+                pingedAtMs = android.os.SystemClock.elapsedRealtime(),
+            )
+        }
+        val startMs = System.currentTimeMillis()
+        val byHash = ready.toMap()
+        var replies: List<Pair<String, Reply?>> = emptyList()
+        var internetReply: Reply? = null
+        var echo: Echo? = null
+        var found: List<Answer> = emptyList()
+        coroutineScope {
+            val heardBack = async { if (announceDue) shout(minOf(timeoutSecs, ECHO_WAIT_SECS)) else null }
+            val asked = async { if (asking) ask(asks, minOf(timeoutSecs, ECHO_WAIT_SECS)) else emptyList() }
+            val nodes = targets.mapIndexed { i, hash ->
+                async {
+                    // Spaced out so the replies don't talk over each other.
+                    delay(i * STAGGER_MS)
+                    hash to probe(byHash.getValue(hash), timeoutSecs)
+                }
+            }
+            val far = async { internet?.let { probe(it, timeoutSecs) } }
+            replies = nodes.map { it.await() }
+            internetReply = far.await()
+            echo = heardBack.await()
+            found = asked.await()
+        }
+        // Nothing left the phone, so this says nothing about coverage.
+        if (announceDue && shoutFailed) {
+            return say("Not connected to the radio app yet, so no ping was sent")
+        }
+        if (announceDue) settingsRepository.setLastAnnounce(startMs)
+        settingsRepository.addAnchors(found.map { it.about })
+        last = lat to lon
+
+        val answered = replies.mapNotNull { (hash, reply) -> reply?.let { hash to it.rttMs } }
+        answered.forEach { (hash, _) -> lastReply[hash] = System.currentTimeMillis() }
+        settingsRepository.addAnsweredNodes(answered.map { it.first })
+        // A path learned earlier may have gone stale, so ask again for nodes that stayed quiet.
+        replies.filter { it.second == null }.forEach { requestPath(it.first) }
+
+        val named = replies.map { (hash, reply) ->
+            val s = signalOf(reply?.proofHash)
+            HeardRadio(hash, s?.rssiDbm, s?.snrDb, reply != null, reply?.let { hopsTo(hash) })
+        }
+        val repeat = echo?.let { HeardRadio(REPEATER, it.signal.rssiDbm, it.signal.snrDb, true) }
+            ?: if (announceDue) HeardRadio(REPEATER, null, null, false) else null
+        // One row for each repeater, however many questions it answered.
+        val who = found.map { HeardRadio(it.by, it.signal.rssiDbm, it.signal.snrDb, true, it.hops) }.distinctBy { it.hash }
+        val radios = (who + listOfNotNull(repeat) + named).distinctBy { it.hash }
+        val best = answered.minByOrNull { it.second }
+        val strongest = radios.filter { it.answered }.maxByOrNull { it.rssi ?: Int.MIN_VALUE }
+        val signal = strongest
+        // Heard since the last ping, or in the minute before the first one.
+        val heard = lastHeardMs > (if (lastPingMs > 0) lastPingMs else startMs - ASKED_MS)
+        lastPingMs = startMs
+        val overAir = best != null || echo != null || found.isNotEmpty()
+        val result = NodePingRules.result(overAir, internetReply != null, heard)
+        val replied = result == PingResult.RF || result == PingResult.INTERNET
+        val responder = who.firstOrNull()?.hash ?: best?.first ?: internetHash?.takeIf { internetReply != null }
+        // A repeat does not say who sent it, so it is stored as radio 0.
+        val responderId = responder?.substring(0, 8)?.toLong(16)?.toInt() ?: REPEATER_ID.takeIf { echo != null }
+        dao.insert(
+            WardriveSampleEntity(
+                timestampMs = startMs, lat = lat, lon = lon, accuracyM = null, provider = "node",
+                session = session, seq = nextSeq(),
+                responderId = responderId,
+                ulRssiDbm = null, ulSnrDb = null, txPowerDbm = null,
+                rttMs = internetReply?.rttMs ?: found.minOfOrNull { it.rttMs } ?: best?.second ?: echo?.rttMs,
+                dlRssiDbm = signal?.rssi, dlSnrDb = signal?.snr,
+                net = result.net, radios = HeardRadio.encode(radios),
+            ),
+        )
+        radios.forEach { note(it, startMs) }
+        spots.add(lat to lon)
+        val noSignal = when {
+            signal == null || signal.rssi != null -> ""
+            appSettings.settings.first().sharedInstanceRpcKey.isBlank() -> ". Paste the radio app key for RSSI/SNR"
+            else -> ". The radio app gave no RSSI/SNR"
+        }
+        _status.update {
+            it.copy(
+                net = it.net + if (result == PingResult.INTERNET) 1 else 0,
+                rf = it.rf + if (result == PingResult.RF) 1 else 0,
+                heardOnly = it.heardOnly + if (result == PingResult.HEARD) 1 else 0,
+                none = it.none + if (result == PingResult.NONE) 1 else 0,
+                radios = shownRadios(),
+                lastRssiDbm = signal?.rssi,
+                sent = it.sent + 1,
+                replied = it.replied + if (replied) 1 else 0,
+                lost = it.lost + if (replied) 0 else 1,
+                message = when (result) {
+                    PingResult.INTERNET -> "Reply over RF, and the internet node answered"
+                    PingResult.RF -> when {
+                        who.isNotEmpty() -> "Repeater ${who.first().name} answered" +
+                            (who.first().hops?.let { n -> ", route $n hop(s)" } ?: "")
+                        echo != null -> "A repeater passed your announce on"
+                        else -> "Reply over RF from ${answered.size} radio(s)"
+                    }
+                    PingResult.HEARD -> "A node was heard, but did not answer"
+                    PingResult.NONE -> "No repeater heard"
+                } + noSignal,
+            )
+        }
+    }
+
+    /** Checked with Columba itself when its RPC key is set; otherwise the user's tick is trusted. */
+    private suspend fun columbaInternet(): String? {
+        val settings = appSettings.settings.first()
+        val key = settings.sharedInstanceRpcKey.trim().takeIf { it.isNotEmpty() } ?: return null
+        return runCatching {
+            NodePingRules.internetInterfaces(
+                SharedInstanceRpcClient.queryInterfaceStats("127.0.0.1", settings.sharedInstanceRpcPort, key.hexToByteArray()),
+            )
+        .firstOrNull()
+        }.getOrNull()
+    }
+
+    /** Learns nearby repeaters from the paths Columba has heard over its radio. Needs the RPC key. */
+    private suspend fun findRepeaters() {
+        val settings = appSettings.settings.first()
+        val key = settings.sharedInstanceRpcKey.trim().takeIf { it.isNotEmpty() } ?: return
+        runCatching {
+            NodePingRules.radioRepeaters(
+                SharedInstanceRpcClient.queryPathTable("127.0.0.1", settings.sharedInstanceRpcPort, key.hexToByteArray()),
+            )
+        }.getOrDefault(emptyList()).forEach {
+            val probe = NodePingRules.probeHashFor(it)
+            if (guesses.add(probe)) requestPath(probe)
+        }
+    }
+
+    private fun hopsTo(hash: String): Int? = runCatching { Transport.hopsTo(hash.hexToByteArray()) }.getOrNull()
+
+    /** Null when Columba could not be asked. */
+    private suspend fun columbaRoutes(): Map<String, NodePingRules.Route>? {
+        val settings = appSettings.settings.first()
+        val key = settings.sharedInstanceRpcKey.trim().takeIf { it.isNotEmpty() } ?: return null
+        return runCatching {
+            NodePingRules.routes(
+                SharedInstanceRpcClient.queryPathTable("127.0.0.1", settings.sharedInstanceRpcPort, key.hexToByteArray()),
+            )
+        }.getOrNull()
+    }
+
+    private class Answer(val about: String, val by: String, val signal: Downlink, val hops: Int?, val rttMs: Long)
+
+    /**
+     * A path request: "who knows the way to this address?" Any transport node in range that does will
+     * answer, whether or not this phone has heard of it. Columba is made to forget its own route first,
+     * or it would answer from memory without using the radio. An answer counts only when Columba's radio
+     * has a signal reading for that exact packet.
+     */
+    private suspend fun ask(about: List<String>, timeoutSecs: Int): List<Answer> {
+        val settings = appSettings.settings.first()
+        val key = settings.sharedInstanceRpcKey.trim().takeIf { it.isNotEmpty() } ?: return emptyList()
+        answers.clear()
+        wanted.clear()
+        RadioTap.listener = tap
+        about.forEach { hex ->
+            runCatching {
+                SharedInstanceRpcClient.dropPath("127.0.0.1", settings.sharedInstanceRpcPort, key.hexToByteArray(), hex.hexToByteArray())
+            }
+        }
+        delay(FORGET_MS)
+        val start = System.currentTimeMillis()
+        wanted.addAll(about)
+        about.forEach { hex ->
+            asked[hex] = System.currentTimeMillis()
+            runCatching { Transport.sendPathRequestUnconditional(hex.hexToByteArray()) }
+            delay(STAGGER_MS)
+        }
+        val got = LinkedHashMap<String, Pair<Downlink, Long>>()
+        var firstAtMs = 0L
+        while (System.currentTimeMillis() - start < timeoutSecs * 1000L && got.size < about.size) {
+            delay(500L)
+            for (frame in answers) {
+                if (frame.destination in got) continue
+                val signal = signalOf(frame.hashAs(AnnounceFrame.CONTEXT_PATH_RESPONSE))
+                    ?: signalOf(frame.hashAs(AnnounceFrame.CONTEXT_NONE)) ?: continue
+                got[frame.destination] = signal to (System.currentTimeMillis() - start)
+                if (firstAtMs == 0L) firstAtMs = System.currentTimeMillis()
+            }
+            // Give the others a few seconds after the first one, then stop.
+            if (firstAtMs > 0 && System.currentTimeMillis() - firstAtMs > 4_000L) break
+        }
+        wanted.clear()
+        val routes = if (got.isEmpty()) emptyMap() else columbaRoutes().orEmpty().filterValues { it.radio }
+        return got.map { (dest, heard) ->
+            val route = routes[dest]
+            Answer(dest, NodePingRules.answerer(dest, route?.via), heard.first, route?.hops, heard.second)
+        }
+    }
+
+    private class Echo(val signal: Downlink, val rttMs: Long)
+
+    /**
+     * Announces to everyone, then asks Columba whether its radio heard that same packet come back.
+     * Only a repeat over the air has a signal reading, so an internet link cannot fake one.
+     */
+    private suspend fun shout(timeoutSecs: Int): Echo? {
+        shoutFailed = true
+        val packet = runCatching { beacon.announce(send = false) }.getOrNull() ?: return null
+        val start = System.currentTimeMillis()
+        val sent = withTimeoutOrNull(5_000L) { runCatching { Transport.outbound(packet) }.getOrDefault(false) }
+        if (sent != true) return null
+        shoutFailed = false
+        while (System.currentTimeMillis() - start < timeoutSecs * 1000L) {
+            delay(700L)
+            signalOf(packet.packetHash)?.let { return Echo(it, System.currentTimeMillis() - start) }
+        }
+        return null
+    }
+
+    /** How strongly the phone's radio heard a reply. Needs Columba's RPC key, otherwise null. */
+    private suspend fun signalOf(proofHash: ByteArray?): Downlink? {
+        if (proofHash == null) return null
+        val settings = appSettings.settings.first()
+        val key = settings.sharedInstanceRpcKey.trim().takeIf { it.isNotEmpty() } ?: return null
+        return runCatching {
+            RpcDownlinkLookup(settings.sharedInstanceRpcPort, key.hexToByteArray()).lookup(proofHash)
+        }.getOrNull()
+    }
+
+    private val announces = AnnounceHandler { destinationHash, _, _ ->
+        val hex = destinationHash.joinToString("") { "%02x".format(it) }
+        // An answer to our own request can come from a copy stored on the phone, so it proves nothing.
+        val now = System.currentTimeMillis()
+        if (now - (asked[hex] ?: 0L) > ASKED_MS) lastHeardMs = now
+        scope.launch {
+            // Only nodes heard while internet is off are certain to be reachable by radio.
+            if (settingsRepository.settings.first().internetOff) settingsRepository.addKnownNodes(listOf(hex))
+        }
+        true
+    }
+
+    private fun listen() {
+        runCatching {
+            Transport.deregisterAnnounceHandler(announces)
+            Transport.registerAnnounceHandler(announces, PROBE_ASPECT)
+            Transport.deregisterAnnounceHandler(heardAll)
+            Transport.registerAnnounceHandler(heardAll)
+        }
+    }
+
+    private fun requestPath(hex: String) {
+        asked[hex] = System.currentTimeMillis()
+        runCatching { Transport.requestPath(hex.hexToByteArray()) }
+    }
+
+    private fun say(message: String) = _status.update { it.copy(message = message) }
+
+    /** The probe destination for [hex], or null while the node's announce has not been received. */
+    private fun destination(hex: String): Destination? {
+        val hash = hex.hexToByteArray()
+        val identity = runCatching { Identity.recall(hash) }.getOrNull() ?: return null
+        val dest = runCatching {
+            Destination.create(
+                identity = identity,
+                direction = DestinationDirection.OUT,
+                type = DestinationType.SINGLE,
+                appName = "rnstransport",
+                "probe",
+            )
+        }.getOrNull() ?: return null
+        // A hash that is not a probe destination would be pinged at the wrong address for ever.
+        return dest.takeIf { it.hash.contentEquals(hash) }
+    }
+
+    private class Reply(val rttMs: Long, val proofHash: ByteArray?)
+
+    /** The reply to one probe, or null when no proof came back in time. */
+    private suspend fun probe(dest: Destination, timeoutSecs: Int): Reply? {
+        val start = System.currentTimeMillis()
+        // send() is a blocking call that can stall on a dead connection, hence the timeout.
+        val receipt = withTimeoutOrNull(5_000L) {
+            runCatching { Packet.create(dest, Random.nextBytes(16)).send() }.getOrNull()
+        } ?: return null
+        receipt.setTimeout(timeoutSecs.toDouble())
+        while (System.currentTimeMillis() - start < timeoutSecs * 1000L) {
+            if (receipt.status == PacketReceipt.DELIVERED) {
+                return Reply(System.currentTimeMillis() - start, receipt.proofPacket?.packetHash)
+            }
+            delay(100L)
+        }
+        return null
+    }
+}

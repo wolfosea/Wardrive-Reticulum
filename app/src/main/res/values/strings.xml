@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wardrive Reticulum</string>
+    <string name="nav_map">Map</string>
+    <string name="nav_settings">Settings</string>
+    <string name="session_start">Start Session</string>
+    <string name="session_stop">Stop Session</string>
+    <string name="notif_channel_name">Wardrive Session</string>
+    <string name="notif_channel_desc">Active wardriving session</string>
+    <string name="notif_title_format">Wardriving session active: %1$s mode</string>
+    <string name="notif_text_sent_format">%1$d points sent</string>
+    <string name="notif_text_sent_received_format">%1$d points sent · %2$d received</string>
+    <string name="notif_action_stop">Stop session</string>
+    <string name="notif_action_pause">Pause</string>
+    <string name="notif_action_resume">Resume</string>
+    <string name="notif_title_paused_format">Wardriving session paused: %1$s mode</string>
+    <string name="notif_text_paused">Not transmitting. Tap Resume to continue.</string>
+    <string name="notif_title_inactive">Wardriving session inactive</string>
+    <string name="notif_text_inactive">Tap Start to begin tracking</string>
+    <string name="notif_action_start">Start session</string>
+    <string name="perm_location_rationale">Location permission is required to record your GPS position and send coverage beacons.</string>
+    <string name="perm_notification_rationale">Notification permission is optional: it shows the active session status in the notification shade.</string>
+</resources>

@@ -1,0 +1,59 @@
+export const MAX_BATCH = 200;
+export const MAX_PER_DAY = 20_000;
+export const MAX_TOTAL = 500_000;
+export const MAX_NODES = 500;
+export const NODES_PER_REPLY = 100;
+
+/** The believable node addresses in a list: 32 hex characters each. */
+export const cleanNodes = (list) =>
+  Array.isArray(list) ? [...new Set(list.filter((h) => typeof h === "string" && /^[0-9a-f]{32}$/.test(h)))] : [];
+const RESULTS = new Set(["rf", "net", "rx", "none"]);
+
+export const cleanName = (v) => String(v || "").replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 24);
+
+/** Returns a clean row, or null when the point is not believable. */
+export function clean(p, now) {
+  if (!p || typeof p !== "object") return null;
+  const { id, lat, lon, t, result, rtt } = p;
+  if (typeof id !== "string" || !/^[A-Za-z0-9_.:-]{1,64}$/.test(id)) return null;
+  if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) return null;
+  if (!Number.isInteger(t) || t > now + 10 * 60_000 || t < now - 30 * 86_400_000) return null;
+  if (!RESULTS.has(result)) return null;
+  return {
+    id, lat, lon, t, result,
+    who: cleanName(p.who) || "anon",
+    node: /^[0-9a-f]{8}$/.test(p.node || "") ? p.node : "",
+    rtt: Number.isInteger(rtt) && rtt >= 0 && rtt < 600_000 ? rtt : null,
+  };
+}
+
+/**
+ * rmap.world's list cut down to what a map needs: [lat, lon, name, radio, kind, info, addresses].
+ * Addresses are kept for radios only, so the app has something to ping nearby. Hosts, network names
+ * and keys are left behind.
+ */
+export function rmapNodes(data) {
+  const out = [];
+  for (const n of Array.isArray(data?.nodes) ? data.nodes : []) {
+    if (n?.lat == null || n.lon == null) continue;
+    const lat = Number(n.lat), lon = Number(n.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) continue;
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    const kind = String(n.node_type || n.iface_type || "").replace(/[^A-Za-z0-9_ -]/g, "").slice(0, 24);
+    const name = String(n.display_name || "").replace(/[<>\u0000-\u001f]/g, "").slice(0, 40);
+    const radio = /rnode|lora|kiss|tnc|radio|vhf|uhf/i.test(kind + " " + (n.iface_type || "")) ? 1 : 0;
+    // Radio settings and when it was last heard, as short lines for the detail box.
+    const text = (v) => (typeof v === "string" || Number.isFinite(v) ? String(v).replace(/[^A-Za-z0-9 .:\/-]/g, "").slice(0, 24) : "");
+    const info = [
+      ["Frequency ", n.frequency], ["Bandwidth ", n.bandwidth], ["Spreading factor ", n.spreading_factor],
+      ["Coding rate 4/", n.coding_rate], ["Altitude (m) ", n.altitude], ["Last heard ", String(n.last_seen || "").slice(0, 10)],
+    ].filter(([, v]) => text(v)).map(([label, v]) => label + text(v));
+    if (n.transport_enabled === true) info.push("Transport node (repeats)");
+    // The listed destination, and the identity of the transport node behind it.
+    const address = (v) => (/^[0-9a-f]{32}$/.test(v) ? v : "");
+    const addresses = radio ? [address(n.hash), address(n.transport_id)] : [];
+    out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, name, radio, kind, info, addresses]);
+    if (out.length >= 6000) break;
+  }
+  return out;
+}

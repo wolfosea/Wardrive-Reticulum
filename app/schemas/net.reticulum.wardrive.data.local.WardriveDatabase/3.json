@@ -1,0 +1,194 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "6ac2ea44d75c323e85444c9caf40a3f2",
+    "entities": [
+      {
+        "tableName": "bot_nodes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`collectorHash` TEXT NOT NULL, `displayName` TEXT, `hopCount` INTEGER NOT NULL, `firstSeenMs` INTEGER NOT NULL, `lastSeenMs` INTEGER NOT NULL, `lastPingRssi` INTEGER, `lastPingSnr` REAL, `lastPingAtMs` INTEGER, PRIMARY KEY(`collectorHash`))",
+        "fields": [
+          {
+            "fieldPath": "collectorHash",
+            "columnName": "collectorHash",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayName",
+            "columnName": "displayName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "hopCount",
+            "columnName": "hopCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstSeenMs",
+            "columnName": "firstSeenMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSeenMs",
+            "columnName": "lastSeenMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastPingRssi",
+            "columnName": "lastPingRssi",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastPingSnr",
+            "columnName": "lastPingSnr",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "lastPingAtMs",
+            "columnName": "lastPingAtMs",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "collectorHash"
+          ]
+        }
+      },
+      {
+        "tableName": "wardrive_samples",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestampMs` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `accuracyM` REAL, `provider` TEXT, `session` INTEGER NOT NULL, `seq` INTEGER NOT NULL, `responderId` INTEGER, `ulRssiDbm` INTEGER, `ulSnrDb` REAL, `txPowerDbm` INTEGER, `rttMs` INTEGER, `dlRssiDbm` INTEGER, `dlSnrDb` REAL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestampMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lat",
+            "columnName": "lat",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lon",
+            "columnName": "lon",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accuracyM",
+            "columnName": "accuracyM",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "provider",
+            "columnName": "provider",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "session",
+            "columnName": "session",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seq",
+            "columnName": "seq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "responderId",
+            "columnName": "responderId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "ulRssiDbm",
+            "columnName": "ulRssiDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "ulSnrDb",
+            "columnName": "ulSnrDb",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "txPowerDbm",
+            "columnName": "txPowerDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rttMs",
+            "columnName": "rttMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "dlRssiDbm",
+            "columnName": "dlRssiDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "dlSnrDb",
+            "columnName": "dlSnrDb",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_wardrive_samples_timestampMs",
+            "unique": false,
+            "columnNames": [
+              "timestampMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_wardrive_samples_timestampMs` ON `${TABLE_NAME}` (`timestampMs`)"
+          },
+          {
+            "name": "index_wardrive_samples_lat_lon",
+            "unique": false,
+            "columnNames": [
+              "lat",
+              "lon"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_wardrive_samples_lat_lon` ON `${TABLE_NAME}` (`lat`, `lon`)"
+          },
+          {
+            "name": "index_wardrive_samples_session_seq_responderId",
+            "unique": true,
+            "columnNames": [
+              "session",
+              "seq",
+              "responderId"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_wardrive_samples_session_seq_responderId` ON `${TABLE_NAME}` (`session`, `seq`, `responderId`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6ac2ea44d75c323e85444c9caf40a3f2')"
+    ]
+  }
+}

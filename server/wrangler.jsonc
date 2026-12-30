@@ -1,0 +1,7 @@
+{
+  "name": "wardrive-reticulum",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  // No database_id in the repository: deploy.sh finds or creates the database.
+  "d1_databases": [{ "binding": "DB", "database_name": "wardrive-reticulum" }]
+}
