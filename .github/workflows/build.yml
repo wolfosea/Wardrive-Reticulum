@@ -76,7 +76,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp "$(ls *.apk | head -1)" "wardrive-reticulum-${GITHUB_REF_NAME}.apk"
-          gh release create "$GITHUB_REF_NAME" "wardrive-reticulum-${GITHUB_REF_NAME}.apk" -R "$GITHUB_REPOSITORY" --prerelease \
-            --title "Wardrive Reticulum ${GITHUB_REF_NAME} (early test)" \
-            --notes "Early test build. See docs/SETUP.md to get started, and open an issue with field reports."
-
+          apk="wardrive-reticulum-${GITHUB_REF_NAME}.apk"
+          # Works whether the release was made on the website (which creates the tag) or not at all.
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --prerelease \
+              --title "Wardrive Reticulum ${GITHUB_REF_NAME} (early test)" \
+              --notes "Early test build. See docs/SETUP.md to get started, and open an issue with field reports."
+          gh release upload "$GITHUB_REF_NAME" "$apk" --clobber -R "$GITHUB_REPOSITORY"
