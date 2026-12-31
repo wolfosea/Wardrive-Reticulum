@@ -4,7 +4,7 @@ export const PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Wardrive Reticulum</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 7L9.5 26M9.5 26L16 12M16 12L22.5 26M22.5 26L29 7' stroke='%23b5b2ad' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='3' cy='7' r='2.9' fill='%23CCFF66'/%3E%3Ccircle cx='9.5' cy='26' r='2.9' fill='%2300C000'/%3E%3Ccircle cx='16' cy='12' r='3.4' fill='%23f59e0b'/%3E%3Ccircle cx='22.5' cy='26' r='2.9' fill='%2300C000'/%3E%3Ccircle cx='29' cy='7' r='2.9' fill='%23CCFF66'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/wolfosea/Wardrive-Reticulum/main/docs/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin=""></script>
 <style>
@@ -42,7 +42,7 @@ export const PAGE = `<!doctype html>
 <body class="dark">
 <div id="map"></div>
 <div id="top" class="card">
-  <b><svg width='40' height='40' aria-hidden='true' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 7L9.5 26M9.5 26L16 12M16 12L22.5 26M22.5 26L29 7' stroke='#b5b2ad' stroke-width='2' stroke-linecap='round' fill='none'/><circle cx='3' cy='7' r='2.9' fill='#CCFF66'/><circle cx='9.5' cy='26' r='2.9' fill='#00C000'/><circle cx='16' cy='12' r='3.4' fill='#f59e0b'/><circle cx='22.5' cy='26' r='2.9' fill='#00C000'/><circle cx='29' cy='7' r='2.9' fill='#CCFF66'/></svg>Wardrive Reticulum</b>
+  <b><img src="https://raw.githubusercontent.com/wolfosea/Wardrive-Reticulum/main/docs/logo.png" width="40" height="40" alt="">Wardrive Reticulum</b>
   <form id="find"><input id="q" type="search" placeholder="Search a town or address" aria-label="Search for a location"><button>Search</button></form>
   <div id="hits"></div>
 </div>

@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import net.reticulum.wardrive.community.CommunityUrl
@@ -177,6 +178,10 @@ fun NodePingCard(
                 }
             }
             val url = CommunityUrl.normalize(s.mapUrl)
+            Text(url?.let { "Address: $it" } ?: "No map address is set", style = MaterialTheme.typography.bodySmall)
+            url?.let { address ->
+                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(address)) }) { Text("Copy address") }
+            }
             Button(
                 enabled = url != null,
                 onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
