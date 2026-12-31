@@ -76,7 +76,7 @@ export const PAGE = `<!doctype html>
     <div class="row"><label>Fill <input type="range" id="alpha" min="5" max="80" value="30" style="padding:0;vertical-align:middle"></label><label><input type="checkbox" id="edges" checked> Outlines</label></div>
     <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
-<div class="kinds"><span><i style="background:#f59e0b"></i>RF</span><span><i style="background:#3b82f6"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#ef4444"></i>Several</span></div>
+<div class="kinds">Node dots:<span><i style="background:#f59e0b"></i>RF</span><span><i style="background:#3b82f6"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#ef4444"></i>Mixed group, tap</span></div>
     <div class="row"><label><input type="checkbox" id="pings" checked> Pings</label><label><input type="checkbox" id="live" checked> Activity rings</label><button id="replay">Replay last hour</button></div>
     <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
     <div id="feed"></div>
@@ -319,9 +319,11 @@ let framed = at.length === 3;
 const seen = new Map(), pulses = L.layerGroup().addTo(map);
 let nodeList = [], queued = [], audio, popped = false, stale = false;
 const card = n => popup(n[2] || "Unnamed node", [n[4] || "Node", ...(n[7] ? ["Heard " + ago(n)] : []), ...(n[5] || [])]);
-// Radio is yellow, backbone blue, anything else green. Red means several nodes share a spot.
+// Radio is yellow, backbone blue, anything else green. Red means several nodes share a spot,
+// except that a spot holding only backbones stays blue.
 const COLOUR = {radio:"#f59e0b", backbone:"#3b82f6", other:"#22c55e"};
 const hue = n => n[3] ? COLOUR.radio : /backbone/i.test(n[4]) ? COLOUR.backbone : COLOUR.other;
+const spotColour = list => list.every(n => hue(n) === COLOUR.backbone) ? COLOUR.backbone : "#ef4444";
 // Faded once nothing has been heard for two days.
 const faded = n => n[7] > 0 && age(n) > 172800 ? .35 : 1;
 function dot(at, colour, solid) {
@@ -348,7 +350,7 @@ function spread(at, list) {
     return map.containerPointToLatLng([centre.x + r * Math.cos(turn), centre.y + r * Math.sin(turn)]);
   });
   spots.forEach(p => fan.push(L.polyline([[list[0][0], list[0][1]], p], {color:"#fff", weight:1.5, opacity:.75, interactive:false})));
-  fan.push(dot([list[0][0], list[0][1]], "#ef4444", 1).on("click", () => { fanned = ""; fold(); }));
+  fan.push(dot([list[0][0], list[0][1]], spotColour(list), 1).on("click", () => { fanned = ""; fold(); }));
   list.forEach((n, i) => fan.push(dot(spots[i], hue(n), faded(n)).bindPopup(nodeBox(n), {maxHeight:260})));
   fan.forEach(m => rnodes.addLayer(m));
 }
@@ -373,7 +375,7 @@ function nodeDots() {
       dot([n[0], n[1]], hue(n), faded(n)).bindPopup(nodeBox(n), {maxHeight:260}).addTo(rnodes);
       continue;
     }
-    dot([n[0], n[1]], "#ef4444", faded(n)).on("click", () => { fanned = at; spread(at, list); }).addTo(rnodes);
+    dot([n[0], n[1]], spotColour(list), faded(n)).on("click", () => { fanned = at; spread(at, list); }).addTo(rnodes);
     if (at === fanned) again = list;
   }
   if (again) spread(fanned, again);
