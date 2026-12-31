@@ -38,15 +38,26 @@ export const PAGE = `<!doctype html>
   .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--text);border:1px solid var(--line)}
   .leaflet-control-zoom{display:none}
   .pulse{pointer-events:none}
-  .pulse circle,.pulse path{fill:none;stroke:#fbbf24;stroke-width:2;animation:wave 1.8s ease-out both}
-  .pulse.far circle,.pulse.far path{stroke:#60a5fa}
+  .pulse circle,.pulse path{fill:none;stroke:#a855f7;stroke-width:1.3;animation:wave 2.6s ease-out both}
+  .pulse.far circle,.pulse.far path{stroke:#c084fc}
   .pulse circle+circle{animation-delay:.35s}
+  .pulse circle+circle+circle{animation-delay:.7s}
+  .pin svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 3px #0009)}
+  .pin .body{stroke:#fff;stroke-width:1.5}
+  .pin.radio .body{fill:#f59e0b}
+  .pin.net .body{fill:#3b82f6}
+  .pin.old{opacity:.75}
+  .pin.old .body{fill:#6b7280;stroke:#d1d5db}
+  .pin b{position:absolute;top:-7px;right:-9px;min-width:18px;padding:0 4px;border-radius:9px;background:#a855f7;color:#fff;font:600 11px/18px system-ui;text-align:center}
+  #mute{right:8px;top:128px}
+  .popping #top,.popping #panel{visibility:hidden}
   @keyframes wave{from{transform:scale(.15);opacity:1}to{transform:scale(1);opacity:0}}
   #feed button{display:block;width:100%;text-align:left;margin-top:6px}
 </style>
 </head>
 <body class="dark">
 <div id="map"></div>
+<button id="mute" class="card">&#128263; Muted</button>
 <div id="top" class="card">
   <b><img src="https://raw.githubusercontent.com/wolfosea/Wardrive-Reticulum/main/docs/logo.png" width="40" height="40" alt="">Wardrive Reticulum</b>
   <form id="find"><input id="q" type="search" placeholder="Search a town or address" aria-label="Search for a location"><button>Search</button></form>
@@ -70,7 +81,7 @@ export const PAGE = `<!doctype html>
     <div class="row"><label>Fill <input type="range" id="alpha" min="5" max="80" value="30" style="padding:0;vertical-align:middle"></label><label><input type="checkbox" id="edges" checked> Outlines</label></div>
     <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
-    <div class="row"><label><input type="checkbox" id="live" checked> Live pulses</label><label><input type="checkbox" id="sound"> Sound</label><button id="replay">Replay last hour</button></div>
+    <div class="row"><label><input type="checkbox" id="live" checked> Live pulses</label><button id="replay">Replay last hour</button></div>
     <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
     <div id="feed"></div>
     <div class="stats">
@@ -90,7 +101,7 @@ const TYPES = [
   {id:"none", name:"No signal", color:"#D32F2F", about:"Nothing heard and no answer"}
 ];
 const $ = id => document.getElementById(id);
-const map = L.map("map", {preferCanvas:true}).setView([-33.8688, 151.2093], 12);
+const map = L.map("map", {renderer:L.canvas({tolerance:10})}).setView([-33.8688, 151.2093], 12);
 const osm = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const BASES = {
   dark: [osm, "&copy; OpenStreetMap contributors", 19],
@@ -212,8 +223,6 @@ function draw() {
   $("sRate").textContent = (recent.length ? Math.round(100 * ok / recent.length) : 0) + "%";
   $("sCells").textContent = cells.size;
   $("sNodes").textContent = new Set(recent.map(p => p.node).filter(Boolean)).size;
-  // Node pins stay on top of the squares.
-  rnodes.eachLayer(m => m.bringToFront());
 }
 
 // View settings stay in this browser; the position can be shared in the address.
@@ -310,23 +319,64 @@ $("clean").addEventListener("click", async e => {
 // Node positions, refreshed as rmap changes. Orange are radio nodes.
 let framed = at.length === 3;
 const seen = new Map(), pulses = L.layerGroup().addTo(map);
-let nodeList = [], queued = [], audio;
-const WAVE = "<svg viewBox='-40 -40 80 80' width='80' height='80'><circle r='36'/><circle r='36'/><path d='M0 -14V-36M0 14V36M-14 0H-36M14 0H36M-10 -10L-26 -26M10 10L26 26M-10 10L-26 26M10 -10L26 -26'/></svg>";
+let nodeList = [], queued = [], audio, popped = false, stale = false;
+const card = n => popup(n[2] || "Unnamed node", [n[4] || "Node", ...(n[7] ? ["Heard " + ago(n)] : []), ...(n[5] || [])]);
+function pin(radio, old, count) {
+  const w = radio ? 28 : 22, h = radio ? 36 : 29;
+  return L.divIcon({className:"pin " + (old ? "old" : radio ? "radio" : "net"), iconSize:[w, h], iconAnchor:[w / 2, h], popupAnchor:[0, 4 - h],
+    html:"<svg viewBox='0 0 24 32'><path class='body' d='M12 31C12 31 2 19.500 2 11.500a10 10 0 1 1 20 0C22 19.500 12 31 12 31Z'/><circle cx='12' cy='11.500' r='2.600' fill='#fff'/>" +
+      (radio ? "<path d='M7.800 7.300a6 6 0 0 0 0 8.400M16.200 7.300a6 6 0 0 1 0 8.400' fill='none' stroke='#fff' stroke-width='1.600' stroke-linecap='round'/>" : "") +
+      "</svg>" + (count > 1 ? "<b>" + Number(count) + "</b>" : "")});
+}
+function nodeDots() {
+  // Redrawing would close an open info box, so that waits until it is shut.
+  if (popped) { stale = true; return; }
+  stale = false;
+  rnodes.clearLayers();
+  const places = new Map();
+  for (const n of nodeList) {
+    const at = n[0] + "," + n[1];
+    if (!places.has(at)) places.set(at, []);
+    places.get(at).push(n);
+  }
+  for (const list of places.values()) {
+    list.sort((a, b) => b[7] - a[7]);
+    const n = list[0], radio = list.some(k => k[3]);
+    // Grey once nothing here has been heard for two days.
+    const old = n[7] > 0 && age(n) > 172800;
+    let box = card(n);
+    if (list.length > 1) {
+      box = popup(list.length + " nodes here", []);
+      list.forEach(k => box.appendChild(card(k)));
+    }
+    line(box, "From rmap.world");
+    L.marker([n[0], n[1]], {icon:pin(radio, old, list.length), zIndexOffset: old ? -500 : radio ? 500 : 0})
+      .bindPopup(box, {maxHeight:260}).addTo(rnodes);
+  }
+}
+map.on("popupopen", () => { popped = true; document.body.classList.add("popping"); });
+map.on("popupclose", () => { popped = false; document.body.classList.remove("popping"); if (stale) nodeDots(); });
+const WAVE = "<svg viewBox='-40 -40 80 80' width='200' height='200'><circle r='38'/><circle r='38'/><circle r='38'/><path d='M0 -14V-36M0 14V36M-14 0H-36M14 0H36M-10 -10L-26 -26M10 10L26 26M-10 10L-26 26M10 -10L26 -26'/></svg>";
 const age = n => Date.now() / 1000 - n[7];
 const ago = n => age(n) < 90 ? "just now" : age(n) < 5400 ? Math.round(age(n) / 60) + " min ago" : age(n) < 129600 ? Math.round(age(n) / 3600) + " h ago" : Math.round(age(n) / 86400) + " days ago";
 const inView = n => map.getBounds().contains([n[0], n[1]]);
-function beep(radio) {
-  if (!audio || !$("sound").checked) return;
-  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
-  o.frequency.value = radio ? 880 : 520;
-  g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + .35);
-  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + .4);
+// A sonar-like radio pong with two fading echoes.
+let soundOn = false;
+function pong(radio) {
+  if (!audio || !soundOn) return;
+  const now = audio.currentTime, base = radio ? 880 : 660;
+  [[0, 1], [.22, .35], [.44, .12]].forEach(([wait, loud]) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = now + wait;
+    o.frequency.setValueAtTime(base * 1.35, t); o.frequency.exponentialRampToValueAtTime(base, t + .08);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.2 * loud, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .5);
+    o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + .55);
+  });
 }
 function pulse(n) {
   if (!$("live").checked || !$("rmap").checked || document.hidden || !inView(n)) return;
-  const m = L.marker([n[0], n[1]], {interactive:false, icon:L.divIcon({className:"pulse" + (n[3] ? "" : " far"), html:WAVE, iconSize:[80, 80]})}).addTo(pulses);
-  setTimeout(() => pulses.removeLayer(m), 2500);
-  beep(n[3]);
+  const m = L.marker([n[0], n[1]], {interactive:false, zIndexOffset:-1000, icon:L.divIcon({className:"pulse" + (n[3] ? "" : " far"), html:WAVE, iconSize:[200, 200]})}).addTo(pulses);
+  setTimeout(() => pulses.removeLayer(m), 3400);
+  pong(n[3]);
 }
 // Oldest first, spread out so each one can be seen and heard.
 function play(list, over) {
@@ -348,8 +398,11 @@ function feed() {
   });
 }
 map.on("moveend", feed);
-$("sound").onchange = () => {
-  if ($("sound").checked) { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); beep(1); }
+// Browsers only allow sound after a tap, so the map starts muted.
+$("mute").onclick = () => {
+  soundOn = !soundOn;
+  $("mute").textContent = soundOn ? "\ud83d\udd0a Sound on" : "\ud83d\udd07 Muted";
+  if (soundOn) { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); pong(1); }
 };
 $("live").onchange = keep;
 $("replay").onclick = () => { $("live").checked = true; keep(); play(nodeList.filter(n => age(n) < 3600), 30000); };
@@ -358,15 +411,11 @@ async function loadRmap() {
     const r = await fetch("/api/rmap");
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
-    rnodes.clearLayers();
     nodeList = data.nodes;
+    nodeDots();
     const fresh = [], since = data.updated / 1000 - 1800;
     for (const n of data.nodes) {
-      const [lat, lon, name, radio, kind, info] = n;
-      // Quiet nodes fade, so the ones that are active stand out.
-      const solid = !n[7] || age(n) < 3600 ? 1 : age(n) < 86400 ? .7 : .35;
-      L.circleMarker([lat, lon], {radius: radio ? 7 : 4, color:"#fff", opacity:solid, weight: radio ? 2 : 1, fillColor: radio ? "#f59e0b" : "#3b82f6", fillOpacity:solid})
-        .bindPopup(popup(name || "Unnamed node", [kind || "Node", ...(n[7] ? ["Heard " + ago(n)] : []), ...(info || []), "From rmap.world"])).addTo(rnodes);
+      const [lat, lon, name] = n;
       const key = lat + "," + lon + "," + name;
       if (n[7] > (seen.get(key) || since)) fresh.push(n);
       seen.set(key, n[7]);
