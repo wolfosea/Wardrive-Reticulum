@@ -389,7 +389,7 @@ const PALETTE_HEAT = (() => {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 1;
   const g = c.getContext("2d"), ramp = g.createLinearGradient(0, 0, 256, 0);
-  [[0, "#0030ff"], [.25, "#005aff"], [.45, "#00dc5a"], [.65, "#ffe100"], [.9, "#ff2800"], [1, "#d00000"]].forEach(([at, colour]) => ramp.addColorStop(at, colour));
+  [[0, "#0030ff"], [.25, "#005aff"], [.45, "#00dc5a"], [.65, "#ffe100"], [.8, "#ff9d00"], [.95, "#ff2800"]].forEach(([at, colour]) => ramp.addColorStop(at, colour));
   g.fillStyle = ramp; g.fillRect(0, 0, 256, 1);
   return g.getImageData(0, 0, 256, 1).data;
 })();
@@ -414,11 +414,10 @@ function glows() {
   // Ranked against each other, so quiet areas still show a spread from blue to red.
   const rates = [...spots.values()].map(v => v[1]).sort((a, b) => a - b);
   const g = heat.getContext("2d", {willReadFrequently:true});
-  g.globalCompositeOperation = "lighter";
   for (const [n, rate] of spots.values()) {
     const level = rates.length > 1 ? rates.indexOf(rate) / (rates.length - 1) : .5;
     const p = map.latLngToContainerPoint([n[0], n[1]]), x = (p.x + edge) * k, y = (p.y + edge) * k;
-    const r = (60 + level * 50) * k, warm = .22 + level * .6;
+    const r = (60 + level * 50) * k, warm = .2 + level * .5;
     const fall = g.createRadialGradient(x, y, 0, x, y, r);
     [[0, 1], [.2, .9], [.45, .6], [.7, .28], [1, 0]].forEach(([at, part]) => fall.addColorStop(at, "rgba(0,0,0," + warm * part + ")"));
     g.fillStyle = fall; g.fillRect(x - r, y - r, 2 * r, 2 * r);
