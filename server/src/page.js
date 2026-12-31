@@ -39,7 +39,7 @@ export const PAGE = `<!doctype html>
   .leaflet-control-zoom{display:none}
   .pulse{pointer-events:none}
   .pulse circle,.pulse path{fill:none;stroke:#a855f7;stroke-width:1.3;animation:wave 2.6s ease-out both}
-  .pulse.far circle,.pulse.far path{stroke:#c084fc}
+  .pulse.far circle,.pulse.far path{stroke:#6b21a8;stroke-width:2}
   .pulse circle+circle{animation-delay:.35s}
   .pulse circle+circle+circle{animation-delay:.7s}
   #mute{right:8px;top:128px}
@@ -352,11 +352,14 @@ const inView = n => map.getBounds().contains([n[0], n[1]]);
 let soundOn = false;
 function pong(radio) {
   if (!audio || !soundOn) return;
+  // Phones pause sound after the screen has been off or another app was used.
+  if (audio.state !== "running") audio.resume();
   const now = audio.currentTime, base = radio ? 880 : 660;
   [[0, 1], [.22, .35], [.44, .12]].forEach(([wait, loud]) => {
     const o = audio.createOscillator(), g = audio.createGain(), t = now + wait;
+    o.type = "triangle";
     o.frequency.setValueAtTime(base * 1.35, t); o.frequency.exponentialRampToValueAtTime(base, t + .08);
-    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.2 * loud, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .5);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.8 * loud, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .5);
     o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + .55);
   });
 }
