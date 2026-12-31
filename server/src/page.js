@@ -83,7 +83,7 @@ export const PAGE = `<!doctype html>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
 <div class="kinds">Node dots:<span><i style="background:#f97316"></i>Standalone repeater</span><span><i style="background:#fde047"></i>Other radio</span><span><i style="background:#a5e8ff"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#fff"></i>Propagation</span><span>Rings: more types there, tap</span></div>
     <div class="row"><label><input type="checkbox" id="heat" checked> Activity heat</label><label><input type="checkbox" id="groups"> Radio groups</label></div>
-    <small id="clean">Heat shows how often a node has announced lately. It is not radio coverage.</small>
+    <small id="clean">Heat compares announcing among nodes on screen: blue quietest, red busiest. It is not radio coverage.</small>
     <div id="groupkey"></div>
     <div class="row"><label><input type="checkbox" id="live" checked> Activity rings</label><button id="replay">Replay last hour</button></div>
     <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
@@ -384,25 +384,28 @@ map.getPane("heat").style.pointerEvents = "none";
 const heat = L.layerGroup().addTo(map);
 // The usual heat colours, coolest first: blue, green, yellow, red.
 const WARMTH = ["0,90,255", "0,220,90", "255,225,0", "255,40,0"];
-// 0 to 1. Four announces an hour or more counts as fully busy; silent for two days counts as none.
-const busy = n => n[7] > 0 && age(n) > 172800 ? 0 : Math.min(1, Math.log(1 + (n[10] || .05)) / Math.log(5));
+// Silent for two days counts as no heat at all.
+const busy = n => n[7] > 0 && age(n) > 172800 ? -1 : n[10] || 0;
 function glows() {
   heat.clearLayers();
   if (!$("heat").checked || !$("rmap").checked) return;
   const view = map.getBounds().pad(.2), spots = new Map();
   for (const n of nodeList) {
-    const level = busy(n);
-    if (!level || !view.contains([n[0], n[1]])) continue;
+    const rate = busy(n);
+    if (rate < 0 || !view.contains([n[0], n[1]])) continue;
     const key = n[0].toFixed(4) + "," + n[1].toFixed(4);
-    if (!spots.has(key) || level > spots.get(key)[1]) spots.set(key, [n, level]);
+    if (!spots.has(key) || rate > spots.get(key)[1]) spots.set(key, [n, rate]);
   }
-  for (const [n, level] of spots.values()) {
-    const size = Math.round(56 + level * 110), top = Math.min(3, Math.floor(level * 4));
-    // Hottest in the middle, stepping down through the cooler colours to nothing at the edge.
-    const stops = [];
-    for (let i = top; i >= 0; i--) stops.push("rgba(" + WARMTH[i] + "," + (i === top ? .65 : .4) + ") " + Math.round((top - i) * 55 / (top + 1)) + "%");
-    stops.push("rgba(" + WARMTH[0] + ",0) 70%");
-    const html = "<div class='heat' style='width:" + size + "px;height:" + size + "px;background:radial-gradient(circle," + stops.join(",") + ")'></div>";
+  // Ranked against each other, so quiet areas still show a spread from blue to red.
+  const rates = [...spots.values()].map(v => v[1]).sort((a, b) => a - b);
+  for (const [n, rate] of spots.values()) {
+    const level = rates.length > 1 ? rates.indexOf(rate) / (rates.length - 1) : .5;
+    const size = Math.round(70 + level * 100), top = Math.min(3, Math.floor(level * 4));
+    // A wide hot middle, stepping down through the cooler colours to nothing at the edge.
+    const stops = ["rgba(" + WARMTH[top] + ",.75) 0", "rgba(" + WARMTH[top] + ",.65) 28%"];
+    for (let i = top - 1; i >= 0; i--) stops.push("rgba(" + WARMTH[i] + ",.45) " + Math.round(28 + (top - i) * 50 / (top + 1)) + "%");
+    stops.push("rgba(" + WARMTH[0] + ",0) 100%");
+    const html = "<div class='heat' style='width:" + size + "px;height:" + size + "px;background:radial-gradient(circle closest-side," + stops.join(",") + ")'></div>";
     L.marker([n[0], n[1]], {pane:"heat", interactive:false, keyboard:false, icon:L.divIcon({className:"", html, iconSize:[size, size]})}).addTo(heat);
   }
 }
