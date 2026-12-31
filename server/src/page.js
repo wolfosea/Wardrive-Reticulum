@@ -43,6 +43,8 @@ export const PAGE = `<!doctype html>
   .pulse circle+circle{animation-delay:.35s}
   .pulse circle+circle+circle{animation-delay:.7s}
   #mute{right:8px;top:128px}
+  .group i{position:absolute;left:10px;top:10px;width:12px;height:12px;border-radius:2px}
+  .kinds i.sq{border-radius:2px}
   .kinds{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;color:var(--muted);font-size:12px}
   .kinds i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
   .popping #top,.popping #panel{visibility:hidden}
@@ -76,7 +78,7 @@ export const PAGE = `<!doctype html>
     <div class="row"><label>Fill <input type="range" id="alpha" min="5" max="80" value="30" style="padding:0;vertical-align:middle"></label><label><input type="checkbox" id="edges" checked> Outlines</label></div>
     <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
-<div class="kinds">Node dots:<span><i style="background:#f59e0b"></i>RF</span><span><i style="background:#3b82f6"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#ef4444"></i>Mixed group, tap</span></div>
+<div class="kinds">Node dots:<span><i style="background:#f59e0b"></i>RF</span><span><i style="background:#00b4ff"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i class="sq" style="background:#ef4444"></i>Group, tap</span></div>
     <div class="row"><label><input type="checkbox" id="pings" checked> Pings</label><label><input type="checkbox" id="live" checked> Activity rings</label><button id="replay">Replay last hour</button></div>
     <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
     <div id="feed"></div>
@@ -220,7 +222,7 @@ function draw() {
   $("sCells").textContent = cells.size;
   $("sNodes").textContent = new Set(recent.map(p => p.node).filter(Boolean)).size;
   // Node pins stay on top of the squares.
-  rnodes.eachLayer(m => m.bringToFront());
+  rnodes.eachLayer(m => m.bringToFront && m.bringToFront());
 }
 
 // View settings stay in this browser; the position can be shared in the address.
@@ -319,15 +321,22 @@ let framed = at.length === 3;
 const seen = new Map(), pulses = L.layerGroup().addTo(map);
 let nodeList = [], queued = [], audio, popped = false, stale = false;
 const card = n => popup(n[2] || "Unnamed node", [n[4] || "Node", ...(n[7] ? ["Heard " + ago(n)] : []), ...(n[5] || [])]);
-// Radio is yellow, backbone blue, anything else green. Red means several nodes share a spot,
-// except that a spot holding only backbones stays blue.
-const COLOUR = {radio:"#f59e0b", backbone:"#3b82f6", other:"#22c55e"};
+// Radio is yellow, backbone blue, anything else green. Several nodes on one spot make a square:
+// red with a ring for each type there, or plain blue when they are all backbones.
+const COLOUR = {radio:"#f59e0b", backbone:"#00b4ff", other:"#22c55e"};
 const hue = n => n[3] ? COLOUR.radio : /backbone/i.test(n[4]) ? COLOUR.backbone : COLOUR.other;
-const spotColour = list => list.every(n => hue(n) === COLOUR.backbone) ? COLOUR.backbone : "#ef4444";
 // Faded once nothing has been heard for two days.
 const faded = n => n[7] > 0 && age(n) > 172800 ? .35 : 1;
 function dot(at, colour, solid) {
   return L.circleMarker(at, {radius:7, color:"#fff", opacity:solid, weight:2, fillColor:colour, fillOpacity:solid, bubblingMouseEvents:false});
+}
+function group(at, list, solid) {
+  const there = Object.values(COLOUR).filter(c => list.some(n => hue(n) === c));
+  const blue = there.length === 1 && there[0] === COLOUR.backbone;
+  // A white edge, then one ring outward for each type.
+  const rings = ["0 0 0 1.5px #fff", ...(blue ? [] : there.map((c, i) => "0 0 0 " + (4.5 + i * 3) + "px " + c))].join(",");
+  const html = "<i style='background:" + (blue ? COLOUR.backbone : "#ef4444") + ";box-shadow:" + rings + "'></i>";
+  return L.marker(at, {opacity:solid, icon:L.divIcon({className:"group", html, iconSize:[32, 32]})});
 }
 function nodeBox(n) {
   const box = card(n);
@@ -350,7 +359,6 @@ function spread(at, list) {
     return map.containerPointToLatLng([centre.x + r * Math.cos(turn), centre.y + r * Math.sin(turn)]);
   });
   spots.forEach(p => fan.push(L.polyline([[list[0][0], list[0][1]], p], {color:"#fff", weight:1.5, opacity:.75, interactive:false})));
-  fan.push(dot([list[0][0], list[0][1]], spotColour(list), 1).on("click", () => { fanned = ""; fold(); }));
   list.forEach((n, i) => fan.push(dot(spots[i], hue(n), faded(n)).bindPopup(nodeBox(n), {maxHeight:260})));
   fan.forEach(m => rnodes.addLayer(m));
 }
@@ -375,7 +383,7 @@ function nodeDots() {
       dot([n[0], n[1]], hue(n), faded(n)).bindPopup(nodeBox(n), {maxHeight:260}).addTo(rnodes);
       continue;
     }
-    dot([n[0], n[1]], spotColour(list), faded(n)).on("click", () => { fanned = at; spread(at, list); }).addTo(rnodes);
+    group([n[0], n[1]], list, faded(n)).on("click", () => { if (fanned === at) { fanned = ""; fold(); } else { fanned = at; spread(at, list); } }).addTo(rnodes);
     if (at === fanned) again = list;
   }
   if (again) spread(fanned, again);
