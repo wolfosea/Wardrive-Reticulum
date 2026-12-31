@@ -65,6 +65,7 @@ export const PAGE = `<!doctype html>
 <div id="panel" class="card">
   <button id="toggle"><span>Coverage key and filters</span><span>&#9662;</span></button>
   <div id="body">
+    <div class="row" style="margin:0 0 8px"><label><input type="checkbox" id="pings" checked> Wardrive squares and pings</label></div>
     <div class="types" id="types"></div>
     <div id="scale"></div>
     <div class="row">
@@ -80,11 +81,11 @@ export const PAGE = `<!doctype html>
     <div class="row"><label>Fill <input type="range" id="alpha" min="5" max="80" value="30" style="padding:0;vertical-align:middle"></label><label><input type="checkbox" id="edges" checked> Outlines</label></div>
     <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
-<div class="kinds">Node dots:<span><i style="background:#f97316"></i>Standalone repeater</span><span><i style="background:#fde047"></i>Other radio</span><span><i style="background:#00b4ff"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#fff"></i>Propagation</span><span>Rings: more types there, tap</span></div>
+<div class="kinds">Node dots:<span><i style="background:#f97316"></i>Standalone repeater</span><span><i style="background:#fde047"></i>Other radio</span><span><i style="background:#a5e8ff"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#fff"></i>Propagation</span><span>Rings: more types there, tap</span></div>
     <div class="row"><label><input type="checkbox" id="heat" checked> Activity heat</label><label><input type="checkbox" id="groups"> Radio groups</label></div>
     <small id="clean">Heat shows how often a node has announced lately. It is not radio coverage.</small>
     <div id="groupkey"></div>
-    <div class="row"><label><input type="checkbox" id="pings" checked> Pings</label><label><input type="checkbox" id="live" checked> Activity rings</label><button id="replay">Replay last hour</button></div>
+    <div class="row"><label><input type="checkbox" id="live" checked> Activity rings</label><button id="replay">Replay last hour</button></div>
     <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
     <div id="feed"></div>
     <div class="stats">
@@ -335,7 +336,7 @@ const activity = n => [
 // blue in the middle if a backbone is there, with a ring for each other type and a white ring
 // for a propagation node. A NomadNet entry is a page served by a node, not another kind of link,
 // so it adds no ring.
-const COLOUR = {alone:"#f97316", radio:"#fde047", backbone:"#00b4ff", other:"#22c55e", prop:"#fff"};
+const COLOUR = {alone:"#f97316", radio:"#fde047", backbone:"#a5e8ff", other:"#22c55e", prop:"#fff"};
 const hue = n => /propnode/i.test(n[4]) ? COLOUR.prop : n[3] ? (n[11] ? COLOUR.alone : COLOUR.radio) : /backbone/i.test(n[4]) ? COLOUR.backbone : COLOUR.other;
 // Faded once nothing has been heard for two days.
 const faded = n => n[7] > 0 && age(n) > 172800 ? .35 : 1;
@@ -381,7 +382,8 @@ map.createPane("heat");
 map.getPane("heat").style.zIndex = 350;
 map.getPane("heat").style.pointerEvents = "none";
 const heat = L.layerGroup().addTo(map);
-const WARMTH = [[124, 58, 237], [217, 70, 239], [251, 113, 133], [253, 186, 116]];
+// The usual heat colours, coolest first: blue, green, yellow, red.
+const WARMTH = ["0,90,255", "0,220,90", "255,225,0", "255,40,0"];
 // 0 to 1. Four announces an hour or more counts as fully busy; silent for two days counts as none.
 const busy = n => n[7] > 0 && age(n) > 172800 ? 0 : Math.min(1, Math.log(1 + (n[10] || .05)) / Math.log(5));
 function glows() {
@@ -395,8 +397,12 @@ function glows() {
     if (!spots.has(key) || level > spots.get(key)[1]) spots.set(key, [n, level]);
   }
   for (const [n, level] of spots.values()) {
-    const size = Math.round(56 + level * 110), rgb = WARMTH[Math.min(3, Math.floor(level * 4))].join(",");
-    const html = "<div class='heat' style='width:" + size + "px;height:" + size + "px;background:radial-gradient(circle,rgba(" + rgb + ",.55) 0,rgba(" + rgb + ",.25) 40%,rgba(" + rgb + ",0) 70%)'></div>";
+    const size = Math.round(56 + level * 110), top = Math.min(3, Math.floor(level * 4));
+    // Hottest in the middle, stepping down through the cooler colours to nothing at the edge.
+    const stops = [];
+    for (let i = top; i >= 0; i--) stops.push("rgba(" + WARMTH[i] + "," + (i === top ? .65 : .4) + ") " + Math.round((top - i) * 55 / (top + 1)) + "%");
+    stops.push("rgba(" + WARMTH[0] + ",0) 70%");
+    const html = "<div class='heat' style='width:" + size + "px;height:" + size + "px;background:radial-gradient(circle," + stops.join(",") + ")'></div>";
     L.marker([n[0], n[1]], {pane:"heat", interactive:false, keyboard:false, icon:L.divIcon({className:"", html, iconSize:[size, size]})}).addTo(heat);
   }
 }
