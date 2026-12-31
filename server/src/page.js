@@ -328,16 +328,18 @@ const COLOUR = {radio:"#f59e0b", backbone:"#00b4ff", other:"#22c55e", prop:"#fff
 const hue = n => /propnode/i.test(n[4]) ? COLOUR.prop : n[3] ? COLOUR.radio : /backbone/i.test(n[4]) ? COLOUR.backbone : COLOUR.other;
 // Faded once nothing has been heard for two days.
 const faded = n => n[7] > 0 && age(n) > 172800 ? .35 : 1;
-function dot(at, colour, solid) {
-  return L.circleMarker(at, {radius:7, stroke:false, fillColor:colour, fillOpacity:solid, bubblingMouseEvents:false});
+// Dots are page elements, not canvas drawings, which some phones blank out.
+function pin(at, colour, rings, solid, lift) {
+  const html = "<i style='background:" + colour + ";box-shadow:" + rings + "'></i>";
+  return L.marker(at, {opacity:solid, zIndexOffset:lift || 0, icon:L.divIcon({className:"group", html, iconSize:[32, 32], popupAnchor:[0, -8]})});
 }
+const dot = (at, colour, solid) => pin(at, colour, "none", solid, 1000);
 function group(at, list, solid) {
   const links = list.filter(n => !/nomadnet/i.test(n[4]));
   const there = [COLOUR.backbone, COLOUR.radio, COLOUR.other, COLOUR.prop].filter(c => links.some(n => hue(n) === c));
   if (!there.length) there.push(COLOUR.other);
   const rings = there.slice(1).map((c, i) => "0 0 0 " + (3 + i * 3) + "px " + c).join(",") || "none";
-  const html = "<i style='background:" + there[0] + ";box-shadow:" + rings + "'></i>";
-  return L.marker(at, {opacity:solid, icon:L.divIcon({className:"group", html, iconSize:[32, 32]})});
+  return pin(at, there[0], rings, solid);
 }
 function nodeBox(n) {
   const box = card(n);
