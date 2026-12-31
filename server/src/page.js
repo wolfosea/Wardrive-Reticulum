@@ -77,7 +77,7 @@ export const PAGE = `<!doctype html>
     <div class="row"><label>Fill <input type="range" id="alpha" min="5" max="80" value="30" style="padding:0;vertical-align:middle"></label><label><input type="checkbox" id="edges" checked> Outlines</label></div>
     <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
-<div class="kinds">Node dots:<span><i style="background:#f59e0b"></i>RF</span><span><i style="background:#00b4ff"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span>Rings: more types there, tap</span></div>
+<div class="kinds">Node dots:<span><i style="background:#f59e0b"></i>RF</span><span><i style="background:#00b4ff"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#fff"></i>Propagation</span><span>Rings: more types there, tap</span></div>
     <div class="row"><label><input type="checkbox" id="pings" checked> Pings</label><label><input type="checkbox" id="live" checked> Activity rings</label><button id="replay">Replay last hour</button></div>
     <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
     <div id="feed"></div>
@@ -321,16 +321,20 @@ const seen = new Map(), pulses = L.layerGroup().addTo(map);
 let nodeList = [], queued = [], audio, popped = false, stale = false;
 const card = n => popup(n[2] || "Unnamed node", [n[4] || "Node", ...(n[7] ? ["Heard " + ago(n)] : []), ...(n[5] || [])]);
 // Radio is yellow, backbone blue, anything else green. Several nodes on one spot make one dot:
-// blue in the middle if a backbone is there, with a ring for each other type.
-const COLOUR = {radio:"#f59e0b", backbone:"#00b4ff", other:"#22c55e"};
-const hue = n => n[3] ? COLOUR.radio : /backbone/i.test(n[4]) ? COLOUR.backbone : COLOUR.other;
+// blue in the middle if a backbone is there, with a ring for each other type and a white ring
+// for a propagation node. A NomadNet entry is a page served by a node, not another kind of link,
+// so it adds no ring.
+const COLOUR = {radio:"#f59e0b", backbone:"#00b4ff", other:"#22c55e", prop:"#fff"};
+const hue = n => /propnode/i.test(n[4]) ? COLOUR.prop : n[3] ? COLOUR.radio : /backbone/i.test(n[4]) ? COLOUR.backbone : COLOUR.other;
 // Faded once nothing has been heard for two days.
 const faded = n => n[7] > 0 && age(n) > 172800 ? .35 : 1;
 function dot(at, colour, solid) {
   return L.circleMarker(at, {radius:7, stroke:false, fillColor:colour, fillOpacity:solid, bubblingMouseEvents:false});
 }
 function group(at, list, solid) {
-  const there = [COLOUR.backbone, COLOUR.radio, COLOUR.other].filter(c => list.some(n => hue(n) === c));
+  const links = list.filter(n => !/nomadnet/i.test(n[4]));
+  const there = [COLOUR.backbone, COLOUR.radio, COLOUR.other, COLOUR.prop].filter(c => links.some(n => hue(n) === c));
+  if (!there.length) there.push(COLOUR.other);
   const rings = there.slice(1).map((c, i) => "0 0 0 " + (3 + i * 3) + "px " + c).join(",") || "none";
   const html = "<i style='background:" + there[0] + ";box-shadow:" + rings + "'></i>";
   return L.marker(at, {opacity:solid, icon:L.divIcon({className:"group", html, iconSize:[32, 32]})});
