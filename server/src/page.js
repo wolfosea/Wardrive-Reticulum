@@ -567,15 +567,18 @@ $("mute").onclick = () => {
 };
 $("live").onchange = keep;
 $("replay").onclick = () => { $("live").checked = true; keep(); play(nodeList.filter(n => age(n) < 3600), 30000); };
+let rmapTimer;
+function showNodes(list) { nodeList = list; nodeDots(); glows(); groupKey(); }
 async function loadRmap() {
+  clearTimeout(rmapTimer);
+  let wait = 12e4;
   try {
-    const r = await fetch("/api/rmap");
+    const r = await fetch("/api/rmap", {signal:AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
-    nodeList = data.nodes;
-    nodeDots();
-    glows();
-    groupKey();
+    showNodes(data.nodes);
+    // Kept in this browser, so the next visit has nodes at once, even on a poor connection.
+    try { localStorage.setItem("nodes", JSON.stringify(data.nodes)); } catch (e) {}
     const fresh = [], since = data.updated / 1000 - 1800;
     for (const n of data.nodes) {
       const [lat, lon, name] = n;
@@ -589,9 +592,16 @@ async function loadRmap() {
     framed = true;
     feed();
     play(fresh, 20000);
-  } catch (e) {}
-  setTimeout(loadRmap, 12e4);
+  } catch (e) {
+    wait = 10000;
+    feed();
+    line($("feed"), "Nodes did not load. Trying again.");
+  }
+  rmapTimer = setTimeout(loadRmap, wait);
 }
+// Phones can drop what is drawn while the page is in the background, so draw it again on return.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { map.invalidateSize(); showNodes(nodeList); loadRmap(); } });
+try { const kept = JSON.parse(localStorage.getItem("nodes") || "[]"); if (kept.length) showNodes(kept); } catch (e) {}
 $("rmap").onchange = e => { keep(); if (e.target.checked) rnodes.addTo(map); else rnodes.remove(); feed(); glows(); groupKey(); };
 if (!$("rmap").checked) rnodes.remove();
 $("pings").onchange = e => { keep(); if (e.target.checked) { layer.addTo(map); draw(); } else layer.remove(); };
