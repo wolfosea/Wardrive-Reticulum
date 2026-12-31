@@ -328,13 +328,13 @@ const hue = n => n[3] ? COLOUR.radio : /backbone/i.test(n[4]) ? COLOUR.backbone 
 // Faded once nothing has been heard for two days.
 const faded = n => n[7] > 0 && age(n) > 172800 ? .35 : 1;
 function dot(at, colour, solid) {
-  return L.circleMarker(at, {radius:7, color:"#fff", opacity:solid, weight:2, fillColor:colour, fillOpacity:solid, bubblingMouseEvents:false});
+  return L.circleMarker(at, {radius:7, stroke:false, fillColor:colour, fillOpacity:solid, bubblingMouseEvents:false});
 }
 function group(at, list, solid) {
   const there = Object.values(COLOUR).filter(c => list.some(n => hue(n) === c));
   const blue = there.length === 1 && there[0] === COLOUR.backbone;
-  // A white edge, then one ring outward for each type.
-  const rings = ["0 0 0 1.5px #fff", ...(blue ? [] : there.map((c, i) => "0 0 0 " + (4.5 + i * 3) + "px " + c))].join(",");
+  // One ring outward for each type.
+  const rings = blue ? "none" : there.map((c, i) => "0 0 0 " + (3 + i * 3) + "px " + c).join(",");
   const html = "<i style='background:" + (blue ? COLOUR.backbone : "#ef4444") + ";box-shadow:" + rings + "'></i>";
   return L.marker(at, {opacity:solid, icon:L.divIcon({className:"group", html, iconSize:[32, 32]})});
 }
