@@ -365,6 +365,20 @@ function spread(at, list) {
   list.forEach((n, i) => fan.push(dot(spots[i], hue(n), faded(n)).bindPopup(nodeBox(n), {maxHeight:260})));
   fan.forEach(m => rnodes.addLayer(m));
 }
+// A node's NomadNet page is listed apart from its radio or link. Same name, same spot: one device.
+function onePerDevice(found) {
+  const isPage = n => /nomadnet/i.test(n[4]);
+  const list = found.filter(n => !isPage(n)).map(n => n.slice());
+  for (const page of found.filter(isPage)) {
+    const owners = list.filter(n => n[2] === page[2]);
+    if (!owners.length) { list.push(page); continue; }
+    for (const n of owners) {
+      n[7] = Math.max(n[7], page[7]);
+      n[5] = [...(n[5] || []), "Has a NomadNet page"];
+    }
+  }
+  return list;
+}
 function nodeDots() {
   // Redrawing would close an open info box, so that waits until it is shut.
   if (popped) { stale = true; return; }
@@ -379,7 +393,8 @@ function nodeDots() {
     places.get(at).push(n);
   }
   let again;
-  for (const [at, list] of places) {
+  for (const [at, found] of places) {
+    const list = onePerDevice(found);
     list.sort((a, b) => b[7] - a[7]);
     const n = list[0];
     if (list.length === 1) {
