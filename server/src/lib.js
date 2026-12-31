@@ -45,12 +45,15 @@ export function clean(p, now) {
 }
 
 /**
- * rmap.world's list cut down to what a map needs: [lat, lon, name, radio, kind, info, addresses].
+ * rmap.world's list cut down to what a map needs: [lat, lon, name, radio, kind, info, addresses, last heard,
+ * hops from rmap.world, times announced, announces an hour,
+ * standalone]. Standalone means repeater firmware with no internet link of its own.
  * Addresses are kept for radios only, so the app has something to ping nearby. Hosts, network names
  * and keys are left behind.
  */
 export function rmapNodes(data) {
   const out = [];
+  const count = (v) => (Number.isFinite(v) && v >= 0 ? Math.round(v * 1000) / 1000 : null);
   for (const n of Array.isArray(data?.nodes) ? data.nodes : []) {
     if (n?.lat == null || n.lon == null) continue;
     const lat = Number(n.lat), lon = Number(n.lon);
@@ -69,7 +72,9 @@ export function rmapNodes(data) {
     // The listed destination, and the identity of the transport node behind it.
     const address = (v) => (/^[0-9a-f]{32}$/.test(v) ? v : "");
     const addresses = radio ? [address(n.hash), address(n.transport_id)] : [];
-    out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, name, radio, kind, info, addresses, Number(n.last_seen_ts) || 0]);
+    out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, name, radio, kind, info, addresses, Number(n.last_seen_ts) || 0,
+      count(n.hops), count(n.announce_count), count(n.announce_rate),
+      radio && n.transport_software === "Rrptr" ? 1 : 0]);
     if (out.length >= 6000) break;
   }
   return out;

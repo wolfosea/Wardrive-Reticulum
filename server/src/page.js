@@ -47,6 +47,9 @@ export const PAGE = `<!doctype html>
   .kinds{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;color:var(--muted);font-size:12px}
   .kinds i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
   .popping #top,.popping #panel{visibility:hidden}
+  .heat{pointer-events:none;border-radius:50%}
+  #groupkey div{display:flex;gap:6px;align-items:center;margin-top:4px;color:var(--muted);font-size:12px}
+  #groupkey i{width:10px;height:10px;border-radius:50%}
   @keyframes wave{from{transform:scale(.15);opacity:1}to{transform:scale(1);opacity:0}}
   #feed button{display:block;width:100%;text-align:left;margin-top:6px}
 </style>
@@ -77,7 +80,10 @@ export const PAGE = `<!doctype html>
     <div class="row"><label>Fill <input type="range" id="alpha" min="5" max="80" value="30" style="padding:0;vertical-align:middle"></label><label><input type="checkbox" id="edges" checked> Outlines</label></div>
     <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
-<div class="kinds">Node dots:<span><i style="background:#f59e0b"></i>RF</span><span><i style="background:#00b4ff"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#fff"></i>Propagation</span><span>Rings: more types there, tap</span></div>
+<div class="kinds">Node dots:<span><i style="background:#f97316"></i>Standalone repeater</span><span><i style="background:#fde047"></i>Other radio</span><span><i style="background:#00b4ff"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#fff"></i>Propagation</span><span>Rings: more types there, tap</span></div>
+    <div class="row"><label><input type="checkbox" id="heat" checked> Activity heat</label><label><input type="checkbox" id="groups"> Radio groups</label></div>
+    <small id="clean">Heat shows how often a node has announced lately. It is not radio coverage.</small>
+    <div id="groupkey"></div>
     <div class="row"><label><input type="checkbox" id="pings" checked> Pings</label><label><input type="checkbox" id="live" checked> Activity rings</label><button id="replay">Replay last hour</button></div>
     <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
     <div id="feed"></div>
@@ -225,7 +231,7 @@ function draw() {
 }
 
 // View settings stay in this browser; the position can be shared in the address.
-const PREFS = ["age", "view", "paint", "alpha", "edges", "rmap", "live", "pings"];
+const PREFS = ["age", "view", "paint", "alpha", "edges", "rmap", "live", "pings", "heat", "groups"];
 const value = el => el.type === "checkbox" ? el.checked : el.value;
 function keep() {
   try { localStorage.setItem("view", JSON.stringify(PREFS.map(id => value($(id))))); } catch (e) {}
@@ -319,13 +325,18 @@ $("clean").addEventListener("click", async e => {
 let framed = at.length === 3;
 const seen = new Map(), pulses = L.layerGroup().addTo(map);
 let nodeList = [], queued = [], audio, popped = false, stale = false;
-const card = n => popup(n[2] || "Unnamed node", [n[4] || "Node", ...(n[7] ? ["Heard " + ago(n)] : []), ...(n[5] || [])]);
-// Radio is yellow, backbone blue, anything else green. Several nodes on one spot make one dot:
+const card = n => popup(n[2] || "Unnamed node", [n[4] || "Node", ...(n[7] ? ["Heard " + ago(n)] : []), ...(n[5] || []), ...activity(n)]);
+const activity = n => [
+  n[9] != null ? "Announced " + n[9] + (n[9] === 1 ? " time" : " times") : "",
+  n[10] != null ? "About " + (n[10] < 1 ? n[10].toFixed(2) : n[10].toFixed(1)) + " an hour lately" : "",
+  n[8] != null ? n[8] + (n[8] === 1 ? " hop" : " hops") + " from rmap.world" : ""
+].filter(Boolean);
+// A standalone repeater is orange, any other radio yellow, backbone blue, anything else green. Several nodes on one spot make one dot:
 // blue in the middle if a backbone is there, with a ring for each other type and a white ring
 // for a propagation node. A NomadNet entry is a page served by a node, not another kind of link,
 // so it adds no ring.
-const COLOUR = {radio:"#f59e0b", backbone:"#00b4ff", other:"#22c55e", prop:"#fff"};
-const hue = n => /propnode/i.test(n[4]) ? COLOUR.prop : n[3] ? COLOUR.radio : /backbone/i.test(n[4]) ? COLOUR.backbone : COLOUR.other;
+const COLOUR = {alone:"#f97316", radio:"#fde047", backbone:"#00b4ff", other:"#22c55e", prop:"#fff"};
+const hue = n => /propnode/i.test(n[4]) ? COLOUR.prop : n[3] ? (n[11] ? COLOUR.alone : COLOUR.radio) : /backbone/i.test(n[4]) ? COLOUR.backbone : COLOUR.other;
 // Faded once nothing has been heard for two days.
 const faded = n => n[7] > 0 && age(n) > 172800 ? .35 : 1;
 // Dots are page elements, not canvas drawings, which some phones blank out.
@@ -334,9 +345,67 @@ function pin(at, colour, rings, solid, lift) {
   return L.marker(at, {opacity:solid, zIndexOffset:lift || 0, icon:L.divIcon({className:"group", html, iconSize:[32, 32], popupAnchor:[0, -8]})});
 }
 const dot = (at, colour, solid) => pin(at, colour, "none", solid, 1000);
+// Radio groups: radios that share frequency, bandwidth and spreading factor get one colour.
+const PALETTE = ["#f59e0b", "#22d3ee", "#f472b6", "#a3e635", "#a78bfa", "#fb7185", "#34d399", "#fde047", "#60a5fa", "#fdba74"];
+const GREY = "#9ca3af", groupColours = new Map();
+const setting = (n, label) => ((n[5] || []).find(t => t.startsWith(label)) || "").slice(label.length);
+function radioGroup(n) {
+  const f = setting(n, "Frequency "), b = setting(n, "Bandwidth "), s = setting(n, "Spreading factor ");
+  return f && b && s ? f + ", " + b.replace(".0 ", " ") + ", SF" + s : "";
+}
+// A group keeps the colour it was first given while the page is open.
+function groupColour(name) {
+  if (!name) return GREY;
+  if (!groupColours.has(name)) groupColours.set(name, PALETTE[groupColours.size] || GREY);
+  return groupColours.get(name);
+}
+const paintOf = n => $("groups").checked && n[3] ? groupColour(radioGroup(n)) : hue(n);
+// With radio groups on, everything that is not a radio steps back.
+const solidOf = n => $("groups").checked && !n[3] ? .25 : faded(n);
+function groupKey() {
+  const box = $("groupkey");
+  box.textContent = "";
+  if (!$("groups").checked || !$("rmap").checked) return;
+  const counts = new Map();
+  nodeList.filter(n => n[3] && inView(n)).forEach(n => counts.set(radioGroup(n), (counts.get(radioGroup(n)) || 0) + 1));
+  line(box, counts.size ? "Same colour, same settings. They still need to be in range." : "No radios in this view.");
+  [...counts].sort((a, b) => b[1] - a[1]).forEach(([name, count]) => {
+    const row = document.createElement("div"), mark = document.createElement("i"), text = document.createElement("span");
+    mark.style.background = groupColour(name);
+    text.textContent = (name || "Settings not listed") + ": " + count;
+    row.append(mark, text); box.appendChild(row);
+  });
+}
+// A soft glow under each spot: bigger and warmer the more often something there has announced.
+map.createPane("heat");
+map.getPane("heat").style.zIndex = 350;
+map.getPane("heat").style.pointerEvents = "none";
+const heat = L.layerGroup().addTo(map);
+const WARMTH = [[124, 58, 237], [217, 70, 239], [251, 113, 133], [253, 186, 116]];
+// 0 to 1. Four announces an hour or more counts as fully busy; silent for two days counts as none.
+const busy = n => n[7] > 0 && age(n) > 172800 ? 0 : Math.min(1, Math.log(1 + (n[10] || .05)) / Math.log(5));
+function glows() {
+  heat.clearLayers();
+  if (!$("heat").checked || !$("rmap").checked) return;
+  const view = map.getBounds().pad(.2), spots = new Map();
+  for (const n of nodeList) {
+    const level = busy(n);
+    if (!level || !view.contains([n[0], n[1]])) continue;
+    const key = n[0].toFixed(4) + "," + n[1].toFixed(4);
+    if (!spots.has(key) || level > spots.get(key)[1]) spots.set(key, [n, level]);
+  }
+  for (const [n, level] of spots.values()) {
+    const size = Math.round(56 + level * 110), rgb = WARMTH[Math.min(3, Math.floor(level * 4))].join(",");
+    const html = "<div class='heat' style='width:" + size + "px;height:" + size + "px;background:radial-gradient(circle,rgba(" + rgb + ",.55) 0,rgba(" + rgb + ",.25) 40%,rgba(" + rgb + ",0) 70%)'></div>";
+    L.marker([n[0], n[1]], {pane:"heat", interactive:false, keyboard:false, icon:L.divIcon({className:"", html, iconSize:[size, size]})}).addTo(heat);
+  }
+}
 function group(at, list, solid) {
   const links = list.filter(n => !/nomadnet/i.test(n[4]));
-  const there = [COLOUR.backbone, COLOUR.radio, COLOUR.other, COLOUR.prop].filter(c => links.some(n => hue(n) === c));
+  const radiosHere = links.filter(n => n[3]);
+  const there = $("groups").checked && radiosHere.length
+    ? [...new Set(radiosHere.map(paintOf))]
+    : [COLOUR.backbone, COLOUR.alone, COLOUR.radio, COLOUR.other, COLOUR.prop].filter(c => links.some(n => hue(n) === c));
   if (!there.length) there.push(COLOUR.other);
   const rings = there.slice(1).map((c, i) => "0 0 0 " + (3 + i * 3) + "px " + c).join(",") || "none";
   return pin(at, there[0], rings, solid);
@@ -362,7 +431,7 @@ function spread(at, list) {
     return map.containerPointToLatLng([centre.x + r * Math.cos(turn), centre.y + r * Math.sin(turn)]);
   });
   spots.forEach(p => fan.push(L.polyline([[list[0][0], list[0][1]], p], {color:"#fff", weight:1.5, opacity:.75, interactive:false})));
-  list.forEach((n, i) => fan.push(dot(spots[i], hue(n), faded(n)).bindPopup(nodeBox(n), {maxHeight:260})));
+  list.forEach((n, i) => fan.push(dot(spots[i], paintOf(n), solidOf(n)).bindPopup(nodeBox(n), {maxHeight:260})));
   fan.forEach(m => rnodes.addLayer(m));
 }
 // A node's NomadNet page is listed apart from its radio or link. Same name, same spot: one device.
@@ -398,10 +467,10 @@ function nodeDots() {
     list.sort((a, b) => b[7] - a[7]);
     const n = list[0];
     if (list.length === 1) {
-      dot([n[0], n[1]], hue(n), faded(n)).bindPopup(nodeBox(n), {maxHeight:260}).addTo(rnodes);
+      dot([n[0], n[1]], paintOf(n), solidOf(n)).bindPopup(nodeBox(n), {maxHeight:260}).addTo(rnodes);
       continue;
     }
-    group([n[0], n[1]], list, faded(n)).on("click", () => { if (fanned === at) { fanned = ""; fold(); } else { fanned = at; spread(at, list); } }).addTo(rnodes);
+    group([n[0], n[1]], list, $("groups").checked && !list.some(k => k[3]) ? .25 : faded(n)).on("click", () => { if (fanned === at) { fanned = ""; fold(); } else { fanned = at; spread(at, list); } }).addTo(rnodes);
     if (at === fanned) again = list;
   }
   if (again) spread(fanned, again);
@@ -454,7 +523,9 @@ function feed() {
     box.appendChild(b);
   });
 }
-map.on("moveend", feed);
+map.on("moveend", () => { feed(); glows(); groupKey(); });
+$("heat").onchange = () => { keep(); glows(); };
+$("groups").onchange = () => { keep(); nodeDots(); groupKey(); };
 // Browsers only allow sound after a tap, so the map starts muted.
 $("mute").onclick = () => {
   soundOn = !soundOn;
@@ -470,6 +541,8 @@ async function loadRmap() {
     const data = await r.json();
     nodeList = data.nodes;
     nodeDots();
+    glows();
+    groupKey();
     const fresh = [], since = data.updated / 1000 - 1800;
     for (const n of data.nodes) {
       const [lat, lon, name] = n;
@@ -486,7 +559,7 @@ async function loadRmap() {
   } catch (e) {}
   setTimeout(loadRmap, 12e4);
 }
-$("rmap").onchange = e => { keep(); if (e.target.checked) rnodes.addTo(map); else rnodes.remove(); feed(); };
+$("rmap").onchange = e => { keep(); if (e.target.checked) rnodes.addTo(map); else rnodes.remove(); feed(); glows(); groupKey(); };
 if (!$("rmap").checked) rnodes.remove();
 $("pings").onchange = e => { keep(); if (e.target.checked) { layer.addTo(map); draw(); } else layer.remove(); };
 if (!$("pings").checked) layer.remove();

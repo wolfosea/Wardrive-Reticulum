@@ -37,7 +37,14 @@ test("only positions and names are taken from rmap", () => {
     { lat: -33.9, lon: 151.2, display_name: "<b>Hill", node_type: "RNode_LoRa", ifac_netkey: "secret", host: "h", hash: "ab".repeat(16), transport_id: "not-hex" },
     { lat: 0, lon: 0 }, { lat: null, lon: 1 }, { display_name: "nowhere" },
   ] });
-  assert.deepEqual(got, [[-33.9, 151.2, "bHill", 1, "RNode_LoRa", [], ["ab".repeat(16), ""], 0]]);
+  assert.deepEqual(got, [[-33.9, 151.2, "bHill", 1, "RNode_LoRa", [], ["ab".repeat(16), ""], 0, null, null, null, 0]]);
+});
+
+test("passes on hops and how often a node announces", () => {
+  const [node] = rmapNodes({ nodes: [{ lat: 1, lon: 2, hops: 8, announce_count: 123, announce_rate: 4.70912 }] });
+  assert.deepEqual(node.slice(8), [8, 123, 4.709, 0]);
+  const [alone] = rmapNodes({ nodes: [{ lat: 1, lon: 2, node_type: "RNode_LoRa", transport_software: "Rrptr" }] });
+  assert.equal(alone[11], 1);
 });
 
 test("keeps sensible signal figures and drops the rest", () => {
