@@ -113,7 +113,7 @@ async function leaderboard(url, env) {
 
 // Where Reticulum nodes are, from the public list at rmap.world. Kept for a while so rmap is asked rarely.
 const RMAP_URL = "https://rmap.world/?json=1";
-const RMAP_EVERY_MS = 15 * 60_000;
+const RMAP_EVERY_MS = 5 * 60_000;
 
 async function refreshRmap(env) {
   const r = await fetch(RMAP_URL, { headers: { "user-agent": "wardrive-reticulum map" } });

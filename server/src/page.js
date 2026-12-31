@@ -37,6 +37,12 @@ export const PAGE = `<!doctype html>
   #status,#clean{display:block;margin-top:8px;color:var(--muted);font-size:12px}
   .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--text);border:1px solid var(--line)}
   .leaflet-control-zoom{display:none}
+  .pulse{pointer-events:none}
+  .pulse circle,.pulse path{fill:none;stroke:#fbbf24;stroke-width:2;animation:wave 1.8s ease-out both}
+  .pulse.far circle,.pulse.far path{stroke:#60a5fa}
+  .pulse circle+circle{animation-delay:.35s}
+  @keyframes wave{from{transform:scale(.15);opacity:1}to{transform:scale(1);opacity:0}}
+  #feed button{display:block;width:100%;text-align:left;margin-top:6px}
 </style>
 </head>
 <body class="dark">
@@ -64,6 +70,9 @@ export const PAGE = `<!doctype html>
     <div class="row"><label>Fill <input type="range" id="alpha" min="5" max="80" value="30" style="padding:0;vertical-align:middle"></label><label><input type="checkbox" id="edges" checked> Outlines</label></div>
     <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
+    <div class="row"><label><input type="checkbox" id="live" checked> Live pulses</label><label><input type="checkbox" id="sound"> Sound</label><button id="replay">Replay last hour</button></div>
+    <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
+    <div id="feed"></div>
     <div class="stats">
       <div><strong id="sPings">0</strong>pings</div><div><strong id="sRate">0%</strong>answered</div>
       <div><strong id="sCells">0</strong>squares</div><div><strong id="sNodes">0</strong>nodes</div>
@@ -208,7 +217,7 @@ function draw() {
 }
 
 // View settings stay in this browser; the position can be shared in the address.
-const PREFS = ["age", "view", "paint", "alpha", "edges", "rmap"];
+const PREFS = ["age", "view", "paint", "alpha", "edges", "rmap", "live"];
 const value = el => el.type === "checkbox" ? el.checked : el.value;
 function keep() {
   try { localStorage.setItem("view", JSON.stringify(PREFS.map(id => value($(id))))); } catch (e) {}
@@ -300,24 +309,78 @@ $("clean").addEventListener("click", async e => {
 });
 // Node positions, refreshed as rmap changes. Orange are radio nodes.
 let framed = at.length === 3;
+const seen = new Map(), pulses = L.layerGroup().addTo(map);
+let nodeList = [], queued = [], audio;
+const WAVE = "<svg viewBox='-40 -40 80 80' width='80' height='80'><circle r='36'/><circle r='36'/><path d='M0 -14V-36M0 14V36M-14 0H-36M14 0H36M-10 -10L-26 -26M10 10L26 26M-10 10L-26 26M10 -10L26 -26'/></svg>";
+const age = n => Date.now() / 1000 - n[7];
+const ago = n => age(n) < 90 ? "just now" : age(n) < 5400 ? Math.round(age(n) / 60) + " min ago" : age(n) < 129600 ? Math.round(age(n) / 3600) + " h ago" : Math.round(age(n) / 86400) + " days ago";
+const inView = n => map.getBounds().contains([n[0], n[1]]);
+function beep(radio) {
+  if (!audio || !$("sound").checked) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.frequency.value = radio ? 880 : 520;
+  g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + .35);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + .4);
+}
+function pulse(n) {
+  if (!$("live").checked || !$("rmap").checked || document.hidden || !inView(n)) return;
+  const m = L.marker([n[0], n[1]], {interactive:false, icon:L.divIcon({className:"pulse" + (n[3] ? "" : " far"), html:WAVE, iconSize:[80, 80]})}).addTo(pulses);
+  setTimeout(() => pulses.removeLayer(m), 2500);
+  beep(n[3]);
+}
+// Oldest first, spread out so each one can be seen and heard.
+function play(list, over) {
+  queued.forEach(clearTimeout);
+  const some = list.filter(inView).sort((a, b) => a[7] - b[7]).slice(-60);
+  queued = some.map((n, i) => setTimeout(() => pulse(n), 500 + i * Math.min(over / some.length, 1500)));
+}
+function feed() {
+  const box = $("feed");
+  box.textContent = "";
+  if (!$("rmap").checked) return;
+  const here = nodeList.filter(n => n[7] && inView(n)).sort((a, b) => b[7] - a[7]);
+  line(box, here.filter(n => age(n) < 3600).length + " nodes heard here in the last hour");
+  here.slice(0, 5).forEach(n => {
+    const b = document.createElement("button");
+    b.textContent = (n[2] || "Unnamed node") + " \u00b7 " + ago(n);
+    b.onclick = () => { map.setView([n[0], n[1]], Math.max(map.getZoom(), 12), {animate:false}); pulse(n); };
+    box.appendChild(b);
+  });
+}
+map.on("moveend", feed);
+$("sound").onchange = () => {
+  if ($("sound").checked) { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); beep(1); }
+};
+$("live").onchange = keep;
+$("replay").onclick = () => { $("live").checked = true; keep(); play(nodeList.filter(n => age(n) < 3600), 30000); };
 async function loadRmap() {
   try {
     const r = await fetch("/api/rmap");
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
     rnodes.clearLayers();
-    for (const [lat, lon, name, radio, kind, info] of data.nodes) {
-      L.circleMarker([lat, lon], {radius: radio ? 7 : 4, color:"#fff", weight: radio ? 2 : 1, fillColor: radio ? "#f59e0b" : "#3b82f6", fillOpacity:1})
-        .bindPopup(popup(name || "Unnamed node", [kind || "Node", ...(info || []), "From rmap.world"])).addTo(rnodes);
+    nodeList = data.nodes;
+    const fresh = [], since = data.updated / 1000 - 1800;
+    for (const n of data.nodes) {
+      const [lat, lon, name, radio, kind, info] = n;
+      // Quiet nodes fade, so the ones that are active stand out.
+      const solid = !n[7] || age(n) < 3600 ? 1 : age(n) < 86400 ? .7 : .35;
+      L.circleMarker([lat, lon], {radius: radio ? 7 : 4, color:"#fff", opacity:solid, weight: radio ? 2 : 1, fillColor: radio ? "#f59e0b" : "#3b82f6", fillOpacity:solid})
+        .bindPopup(popup(name || "Unnamed node", [kind || "Node", ...(n[7] ? ["Heard " + ago(n)] : []), ...(info || []), "From rmap.world"])).addTo(rnodes);
+      const key = lat + "," + lon + "," + name;
+      if (n[7] > (seen.get(key) || since)) fresh.push(n);
+      seen.set(key, n[7]);
     }
     // With no pings to show, open wide enough to take in the radio nodes around the city.
     const near = data.nodes.filter(n => n[3] && Math.abs(n[0] + 33.87) < 1 && Math.abs(n[1] - 151.21) < 1);
-    if (!framed && !points.length && near.length) map.fitBounds(near.map(n => [n[0], n[1]]), {maxZoom:12, padding:[40, 40]});
+    if (!framed && !points.length && near.length) map.fitBounds(near.map(n => [n[0], n[1]]), {maxZoom:12, padding:[40, 40], animate:false});
     framed = true;
+    feed();
+    play(fresh, 20000);
   } catch (e) {}
-  setTimeout(loadRmap, 6e5);
+  setTimeout(loadRmap, 12e4);
 }
-$("rmap").onchange = e => { keep(); if (e.target.checked) rnodes.addTo(map); else rnodes.remove(); };
+$("rmap").onchange = e => { keep(); if (e.target.checked) rnodes.addTo(map); else rnodes.remove(); feed(); };
 if (!$("rmap").checked) rnodes.remove();
 draw();
 poll();

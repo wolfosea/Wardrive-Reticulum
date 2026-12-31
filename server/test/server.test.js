@@ -37,7 +37,7 @@ test("only positions and names are taken from rmap", () => {
     { lat: -33.9, lon: 151.2, display_name: "<b>Hill", node_type: "RNode_LoRa", ifac_netkey: "secret", host: "h", hash: "ab".repeat(16), transport_id: "not-hex" },
     { lat: 0, lon: 0 }, { lat: null, lon: 1 }, { display_name: "nowhere" },
   ] });
-  assert.deepEqual(got, [[-33.9, 151.2, "bHill", 1, "RNode_LoRa", [], ["ab".repeat(16), ""]]]);
+  assert.deepEqual(got, [[-33.9, 151.2, "bHill", 1, "RNode_LoRa", [], ["ab".repeat(16), ""], 0]]);
 });
 
 test("keeps sensible signal figures and drops the rest", () => {

@@ -69,7 +69,7 @@ export function rmapNodes(data) {
     // The listed destination, and the identity of the transport node behind it.
     const address = (v) => (/^[0-9a-f]{32}$/.test(v) ? v : "");
     const addresses = radio ? [address(n.hash), address(n.transport_id)] : [];
-    out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, name, radio, kind, info, addresses]);
+    out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, name, radio, kind, info, addresses, Number(n.last_seen_ts) || 0]);
     if (out.length >= 6000) break;
   }
   return out;
