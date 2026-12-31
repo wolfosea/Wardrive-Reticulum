@@ -19,8 +19,9 @@ class PlannedBatch(val fileName: String, val body: ByteArray, val rows: Int)
 
 /**
  * What would be sent for one session, and what was held back.
- * [trimmed] rows fell inside the privacy radius; [dropped] maps a reason to rows the server would have
- * rejected anyway, removed here so a few bad fixes cannot sink a whole file.
+ * [trimmed] rows fell inside the privacy radius; [dropped] maps a reason to rows left out here: ones the
+ * server would have rejected anyway, so a few bad fixes cannot sink a whole file, and unconfirmed link
+ * tests, which it would take for coverage holes.
  */
 class UploadPlan(
     val batches: List<PlannedBatch>,
@@ -71,6 +72,7 @@ object UploadPlanner {
         val dropped = LinkedHashMap<String, Int>()
         val kept = trimmed.filter { s ->
             val reason = when {
+                s.unconfirmed -> "unconfirmed"
                 s.accuracyM != null && s.accuracyM > MAX_ACCURACY_M -> "accuracy"
                 s.timestampMs > nowMs + FUTURE_SLACK_MS -> "time_future"
                 s.timestampMs < nowMs - MAX_AGE_MS -> "time_old"

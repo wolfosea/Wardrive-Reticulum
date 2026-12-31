@@ -14,12 +14,18 @@ enum class PingResult(val id: String, val net: Int) {
     /** A node was heard but the ping got no answer. */
     HEARD("rx", NET_HEARD),
     INTERNET("net", NET_INTERNET),
+    /**
+     * Only a link test was tried and nobody answered. The responder may be off or have just answered
+     * someone else, so this says nothing about coverage. Never sent to the map server.
+     */
+    UNCONFIRMED("unconfirmed", NET_UNCONFIRMED),
 }
 
 /** Values of the `net` column: 0 is any other kind of sample. */
 const val NET_PINGED = 1
 const val NET_INTERNET = 2
 const val NET_HEARD = 3
+const val NET_UNCONFIRMED = 4
 
 /** The radio id stored when a repeat was heard: the repeat does not say who sent it. */
 const val REPEATER_ID = 0
@@ -40,9 +46,16 @@ object NodePingRules {
         text.filterNot { it.isWhitespace() || it in "<>:" }.lowercase()
             .takeIf { h -> h.length == 32 && h.all { it in "0123456789abcdef" } }
 
-    fun result(nodeReplied: Boolean, internetReplied: Boolean, nodeHeard: Boolean = false): PingResult = when {
+    fun result(
+        nodeReplied: Boolean,
+        internetReplied: Boolean,
+        nodeHeard: Boolean = false,
+        /** No other way of finding repeaters was tried. */
+        linkTestOnly: Boolean = false,
+    ): PingResult = when {
         internetReplied -> PingResult.INTERNET
         nodeReplied -> PingResult.RF
+        linkTestOnly -> PingResult.UNCONFIRMED
         nodeHeard -> PingResult.HEARD
         else -> PingResult.NONE
     }
@@ -51,6 +64,7 @@ object NodePingRules {
         net == NET_INTERNET -> PingResult.INTERNET
         replied -> PingResult.RF
         net == NET_HEARD -> PingResult.HEARD
+        net == NET_UNCONFIRMED -> PingResult.UNCONFIRMED
         else -> PingResult.NONE
     }
 
@@ -70,9 +84,18 @@ object NodePingRules {
     fun replyWait(timeoutSecs: Int, everySecs: Int): Int = min(timeoutSecs, everySecs - 3).coerceAtLeast(5)
 
     /** Best first: a square takes the colour of the best thing that happened in it. */
-    private val BEST_FIRST = listOf(PingResult.INTERNET, PingResult.RF, PingResult.HEARD, PingResult.NONE)
+    private val BEST_FIRST =
+        // Unconfirmed comes last: it is no evidence at all, so it must not cover up a real result.
+        listOf(PingResult.INTERNET, PingResult.RF, PingResult.HEARD, PingResult.NONE, PingResult.UNCONFIRMED)
 
     fun best(results: Collection<PingResult>): PingResult = BEST_FIRST.first { it in results }
+
+    /** "5 pings, 3 answered", with unconfirmed link tests counted apart. */
+    fun tally(results: Collection<PingResult>): String {
+        val unconfirmed = results.count { it == PingResult.UNCONFIRMED }
+        val answered = results.count { it == PingResult.RF || it == PingResult.INTERNET }
+        return "${results.size - unconfirmed} pings, $answered answered" + if (unconfirmed > 0) ", $unconfirmed unconfirmed" else ""
+    }
 
     /** The grid square holding a point, the same grid the web map draws: row and column. */
     fun square(lat: Double, lon: Double): Pair<Long, Long> {

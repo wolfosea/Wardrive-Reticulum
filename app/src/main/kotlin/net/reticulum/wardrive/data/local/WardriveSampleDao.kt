@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
+import net.reticulum.wardrive.nodeping.NET_UNCONFIRMED
 
 /**
  * One row of the Sessions list: a session id with the rows that share its [source]. Imported rows
@@ -15,6 +16,8 @@ data class SessionSummary(
     val source: Int,
     val sampleCount: Int,
     val repliedCount: Int,
+    /** Link tests nobody answered: neither replies nor losses. */
+    val unconfirmedCount: Int,
     val startMs: Long,
     val endMs: Long,
 )
@@ -59,7 +62,7 @@ interface WardriveSampleDao {
     /** Probes nobody answered: coverage holes. */
     @Query(
         "SELECT * FROM wardrive_samples " +
-            "WHERE responderId IS NULL AND timestampMs BETWEEN :fromMs AND :toMs " +
+            "WHERE responderId IS NULL AND net <> $NET_UNCONFIRMED AND timestampMs BETWEEN :fromMs AND :toMs " +
             "ORDER BY timestampMs",
     )
     suspend fun unanswered(fromMs: Long, toMs: Long): List<WardriveSampleEntity>
@@ -80,6 +83,7 @@ interface WardriveSampleDao {
     @Query(
         "SELECT session, source, COUNT(*) AS sampleCount, " +
             "SUM(CASE WHEN responderId IS NOT NULL THEN 1 ELSE 0 END) AS repliedCount, " +
+            "SUM(CASE WHEN net = $NET_UNCONFIRMED THEN 1 ELSE 0 END) AS unconfirmedCount, " +
             "MIN(timestampMs) AS startMs, MAX(timestampMs) AS endMs " +
             "FROM wardrive_samples GROUP BY session, source ORDER BY startMs DESC",
     )
@@ -112,8 +116,11 @@ interface WardriveSampleDao {
     @Query("SELECT * FROM wardrive_samples WHERE net > 0 ORDER BY timestampMs DESC LIMIT 5000")
     fun observeNodePings(): Flow<List<WardriveSampleEntity>>
 
-    /** This phone's own node pings that have not been dealt with by the live map yet. */
-    @Query("SELECT * FROM wardrive_samples WHERE net > 0 AND shared = 0 AND source = 0 ORDER BY timestampMs LIMIT :limit")
+    /**
+     * This phone's own node pings that have not been dealt with by the live map yet. Unconfirmed ones stay
+     * on the phone: the map has no such result, and would count them as unanswered or refuse them.
+     */
+    @Query("SELECT * FROM wardrive_samples WHERE net > 0 AND net <> $NET_UNCONFIRMED AND shared = 0 AND source = 0 ORDER BY timestampMs LIMIT :limit")
     suspend fun unshared(limit: Int): List<WardriveSampleEntity>
 
     @Query("UPDATE wardrive_samples SET shared = :state WHERE id IN (:ids)")

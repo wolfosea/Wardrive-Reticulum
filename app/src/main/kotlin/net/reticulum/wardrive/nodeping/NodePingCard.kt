@@ -98,8 +98,9 @@ fun NodePingCard(
             Method(
                 "Radio link test (experimental)",
                 "Calls out on an open address. Radios in direct range running a link test responder, such as " +
-                    "Rrptr repeaters, answer with their signal both ways. Not encrypted or signed, and at most " +
-                    "once every 15 seconds.",
+                    "Rrptr repeaters, answer with their signal both ways. Not encrypted or signed. A repeater " +
+                    "answers at most once every 15 seconds, shared by everyone, so this app waits " +
+                    "${LinkTest.GAP_MS / 1000} seconds between link tests. No answer is saved as unconfirmed, not as no signal.",
                 s.useLinkTest,
             ) { viewModel.save { setUseLinkTest(it) } }
 

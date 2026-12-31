@@ -9,8 +9,11 @@ package net.reticulum.wardrive.nodeping
 object LinkTest {
     const val APP_NAME = "radiolinktest"
     const val ASPECT = "ping"
-    /** A responder answers at most one ping in this time. */
-    const val GAP_MS = 15_000L
+    /**
+     * The least time between our own pings. A responder ignores pings for 15 seconds after the last one
+     * it answered, whoever sent it; the 2 seconds on top keep radio delays from making ours early.
+     */
+    const val GAP_MS = 17_000L
 
     private const val VERSION: Byte = 1
     private const val TYPE_PING: Byte = 1
@@ -42,4 +45,26 @@ object LinkTest {
             if (signal) data[at + 2].toInt() / 4.0 else null,
         )
     }
+}
+
+/** Keeps our link tests [LinkTest.GAP_MS] apart, whether the timer, a tap or a retry sends them. Times are phone uptime. */
+class LinkGate {
+    private var lastMs: Long? = null
+    private var beforeMs: Long? = null
+
+    @Synchronized fun waitMs(nowMs: Long): Long = lastMs?.let { (it + LinkTest.GAP_MS - nowMs).coerceAtLeast(0) } ?: 0
+
+    /** Takes the next slot, or returns false when it is too soon. Follow with [sent] or [failed]. */
+    @Synchronized fun claim(nowMs: Long): Boolean {
+        if (waitMs(nowMs) > 0) return false
+        beforeMs = lastMs
+        lastMs = nowMs
+        return true
+    }
+
+    /** The ping has left, so the gap runs from now. */
+    @Synchronized fun sent(nowMs: Long) { lastMs = nowMs }
+
+    /** Nothing left the phone, so the slot is given back. */
+    @Synchronized fun failed() { lastMs = beforeMs }
 }

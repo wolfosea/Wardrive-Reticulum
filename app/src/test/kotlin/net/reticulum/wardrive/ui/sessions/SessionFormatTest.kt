@@ -23,4 +23,8 @@ class SessionFormatTest {
     @Test fun startIsInTheGivenZone() {
         assertEquals("1 Jan 1970, 03:00", SessionFormat.start(0, ZoneId.of("Europe/Moscow"), Locale.ENGLISH))
     }
+
+    @Test fun unconfirmedLinkTestsAreCountedApart() {
+        assertEquals("8 probes, 7 replies, 2 unconfirmed", SessionFormat.counts(10, 7, 2))
+    }
 }

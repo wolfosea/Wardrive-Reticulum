@@ -138,13 +138,16 @@ class WardriveForegroundService : Service() {
             try {
                 locationTracker.requestLocationUpdates(
                     highAccuracy = true, intervalMs = 1_000L, minUpdateIntervalMs = 500L,
-                ) { lat, lon -> fix.complete(lat to lon) }
+                ) { lat, lon ->
+                    // Kept up to date after the first fix, for a link test retry.
+                    nodePinger.position(lat, lon)
+                    fix.complete(lat to lon)
+                }
             } catch (e: SecurityException) {
                 stopSelf()
                 return@launch
             }
             val here = kotlinx.coroutines.withTimeoutOrNull(20_000L) { fix.await() }
-            locationTracker.removeLocationUpdates()
             if (here == null) {
                 nodePinger.tell("No position, so no ping was sent")
             } else {
@@ -158,9 +161,17 @@ class WardriveForegroundService : Service() {
                 if (nodePinger.status.value.sent > before) {
                     playBeaconSound()
                     liveUploader.uploadPending()
+                    // An unanswered link test is tried once more, so stay up for it.
+                    val tested = nodePinger.status.value.sent
+                    nodePinger.awaitRetry()
+                    if (nodePinger.status.value.sent > tested) {
+                        playBeaconSound()
+                        liveUploader.uploadPending()
+                    }
                 }
                 kotlinx.coroutines.delay(1_500L)
             }
+            locationTracker.removeLocationUpdates()
             stopSelf()
         }
     }
@@ -183,6 +194,7 @@ class WardriveForegroundService : Service() {
         startForeground(NOTIF_ID, buildNotification())
         _isRunning.value = true
         _isPaused.value = false
+        nodePinger.paused = false
         if (single) {
             startSinglePing()
             return START_NOT_STICKY
@@ -261,6 +273,7 @@ class WardriveForegroundService : Service() {
 
     private fun setPaused(paused: Boolean) {
         _isPaused.value = paused
+        nodePinger.paused = paused
         responderManager.setPaused(paused)
         updateNotification()
     }
@@ -268,6 +281,7 @@ class WardriveForegroundService : Service() {
     override fun onDestroy() {
         _isRunning.value = false
         _isPaused.value = false
+        nodePinger.cancelRetry()
         locationTracker.removeLocationUpdates()
         serviceScope.cancel()
         beaconRingtone?.stop()

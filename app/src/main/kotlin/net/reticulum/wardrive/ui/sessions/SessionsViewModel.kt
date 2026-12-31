@@ -144,7 +144,7 @@ class SessionsViewModel @Inject constructor(
                     val samples = dao.forSession(row.summary.session, row.summary.source).map { it.toModel() }
                     val stream = context.contentResolver.openOutputStream(uri) ?: error("could not open the chosen file")
                     stream.bufferedWriter().use { SampleExporter.write(format, samples, it) }
-                    "Exported ${samples.size} samples as ${format.label}"
+                    SampleExporter.summary(format, samples)
                 }.getOrElse { "Export failed: ${it.message}" }
             }
             _uiState.update { it.copy(message = message) }

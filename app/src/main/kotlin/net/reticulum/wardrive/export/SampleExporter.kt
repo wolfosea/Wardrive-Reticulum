@@ -17,15 +17,26 @@ enum class ExportFormat(val extension: String, val mimeType: String, val label: 
  * cannot corrupt the files.
  *
  * Probes nobody answered are exported too (replied = false, signal fields empty): they are the
- * coverage holes. Timestamps are when the probe was sent, in UTC.
+ * coverage holes. Unconfirmed link tests are left out, because other tools (and older versions of this
+ * app) would read them as coverage holes too. Timestamps are when the probe was sent, in UTC.
+ *
+ * Uplink is `ul_rssi_dbm` in CSV and GPX but plain `rssi` in GeoJSON, the name map layers and the
+ * community server expect. Downlink is always marked `dl_`.
  */
 object SampleExporter {
-    fun write(format: ExportFormat, samples: Iterable<WardriveSample>, out: Appendable) {
+    fun write(format: ExportFormat, all: Iterable<WardriveSample>, out: Appendable) {
+        val samples = all.filterNot { it.unconfirmed }
         when (format) {
             ExportFormat.GEOJSON -> writeGeoJson(samples, out)
             ExportFormat.CSV -> writeCsv(samples, out)
             ExportFormat.GPX -> writeGpx(samples, out)
         }
+    }
+
+    /** What to tell the user after [write]. */
+    fun summary(format: ExportFormat, all: Collection<WardriveSample>): String {
+        val left = all.count { it.unconfirmed }
+        return "Exported ${all.size - left} samples as ${format.label}" + if (left > 0) ", $left unconfirmed left out" else ""
     }
 
     fun fileName(format: ExportFormat, nowMs: Long): String {

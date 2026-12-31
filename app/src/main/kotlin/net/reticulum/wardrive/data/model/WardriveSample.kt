@@ -5,7 +5,7 @@ package net.reticulum.wardrive.data.model
  * sent a probe, and what the responder reported back. A probe nobody answered is also kept
  * (responderId == null), because coverage holes are as useful on the map as strong signal.
  *
- * Uplink values come from the reply payload (measured by the responder). Downlink values are
+ * Uplink values come from the reply payload (measured by the responder), which nobody has verified. Downlink values are
  * optional: a shared-instance client cannot read per-packet RSSI without the instance's RPC key.
  */
 data class WardriveSample(
@@ -27,6 +27,11 @@ data class WardriveSample(
     val rttMs: Long?,
     val dlRssiDbm: Int? = null,
     val dlSnrDb: Double? = null,
+    /** Only a link test was tried and nobody answered, which says nothing about coverage. Never a dead spot. */
+    val unconfirmed: Boolean = false,
 ) {
     val replied: Boolean get() = responderId != null
+
+    /** Nobody answered, and that counts as a coverage hole. */
+    val lost: Boolean get() = !replied && !unconfirmed
 }

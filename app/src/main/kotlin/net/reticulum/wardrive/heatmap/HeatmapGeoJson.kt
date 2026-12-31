@@ -58,7 +58,7 @@ object HeatmapGeoJson {
             when (direction) {
                 HeatDirection.UPLINK -> when {
                     s.ulRssiDbm != null -> { rssi = s.ulRssiDbm.toDouble(); snr = s.ulSnrDb }
-                    options.includeUnanswered && !s.replied -> { rssi = options.unansweredRssiDbm.toDouble(); snr = null }
+                    options.includeUnanswered && s.lost -> { rssi = options.unansweredRssiDbm.toDouble(); snr = null }
                     else -> continue
                 }
                 HeatDirection.DOWNLINK -> {

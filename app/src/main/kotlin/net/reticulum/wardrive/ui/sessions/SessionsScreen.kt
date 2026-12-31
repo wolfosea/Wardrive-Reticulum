@@ -220,7 +220,7 @@ private fun SessionCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${SessionFormat.duration(s.startMs, s.endMs)} · ${SessionFormat.counts(s.sampleCount, s.repliedCount)}",
+                    "${SessionFormat.duration(s.startMs, s.endMs)} · ${SessionFormat.counts(s.sampleCount, s.repliedCount, s.unconfirmedCount)}",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -358,7 +358,7 @@ private fun ShareConfirmDialog(preview: SharePreview, onConfirm: () -> Unit, onC
                 )
                 Text(
                     "The map shows positions to about a meter and times to the hour, with no names or ids. " +
-                        "Unanswered probes are kept to mark gaps in coverage.",
+                        "Unanswered probes are kept to mark gaps in coverage. Unconfirmed link tests are not sent.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

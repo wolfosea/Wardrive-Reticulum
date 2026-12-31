@@ -20,7 +20,10 @@ object SessionFormat {
         }
     }
 
-    /** "120 probes, 104 replies". */
-    fun counts(total: Int, replied: Int): String =
-        "$total ${if (total == 1) "probe" else "probes"}, $replied ${if (replied == 1) "reply" else "replies"}"
+    /** "120 probes, 104 replies". [total] includes the [unconfirmed] ones, which are shown apart. */
+    fun counts(total: Int, replied: Int, unconfirmed: Int = 0): String {
+        val probes = total - unconfirmed
+        return "$probes ${if (probes == 1) "probe" else "probes"}, $replied ${if (replied == 1) "reply" else "replies"}" +
+            if (unconfirmed > 0) ", $unconfirmed unconfirmed" else ""
+    }
 }

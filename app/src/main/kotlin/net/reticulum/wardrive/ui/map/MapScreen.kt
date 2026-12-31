@@ -512,7 +512,7 @@ fun MapScreen(
                     androidx.compose.material3.Card {
                         Column(modifier = Modifier.padding(8.dp)) {
                             Text(
-                                "${node.message}\n${node.replied} replies of ${node.sent} pings",
+                                "${node.message}\n${node.totals()}",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             NodePingKey()
@@ -1271,6 +1271,7 @@ private fun NodePingKey() {
         Color(0xFFFFD600) to "RF link",
         Color(0xFF9C27B0) to "Heard only",
         Color(0xFFD32F2F) to "No signal",
+        Color(0xFF9E9E9E) to "Unconfirmed",
     )
     kinds.chunked(2).forEach { pair ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1285,21 +1286,22 @@ private fun NodePingKey() {
     }
 }
 
-/** Node pings: light yellow-green for RF, pure green for internet too, purple heard only, red for nothing. */
+/** Node pings: light yellow-green for RF, pure green for internet too, purple heard only, red for nothing, grey for unconfirmed. */
 private fun setupNodeLayer(style: Style) {
     style.addSource(GeoJsonSource("wardrive-node-source"))
-    fun byResult(rf: Any, net: Any, rx: Any, none: Any) = Expression.match(
+    fun byResult(rf: Any, net: Any, rx: Any, none: Any, unconfirmed: Any) = Expression.match(
         Expression.get("result"), Expression.literal(none),
         Expression.stop("rf", rf), Expression.stop("net", net), Expression.stop("rx", rx),
+        Expression.stop("unconfirmed", unconfirmed),
     )
     fun only(kind: String) = Expression.eq(Expression.get("kind"), Expression.literal(kind))
     style.addLayer(
         FillLayer("wardrive-node-squares", "wardrive-node-source").apply {
             setFilter(only("square"))
             setProperties(
-                PropertyFactory.fillColor(byResult("#FFD600", "#00C000", "#9C27B0", "#D32F2F")),
+                PropertyFactory.fillColor(byResult("#FFD600", "#00C000", "#9C27B0", "#D32F2F", "#9E9E9E")),
                 PropertyFactory.fillOpacity(0.4f),
-                PropertyFactory.fillOutlineColor(byResult("#C7A600", "#00C000", "#9C27B0", "#D32F2F")),
+                PropertyFactory.fillOutlineColor(byResult("#C7A600", "#00C000", "#9C27B0", "#D32F2F", "#9E9E9E")),
             )
         }
     )
@@ -1307,10 +1309,10 @@ private fun setupNodeLayer(style: Style) {
         CircleLayer("wardrive-node-layer", "wardrive-node-source").apply {
             setFilter(only("dot"))
             setProperties(
-                PropertyFactory.circleColor(byResult("#FFD600", "#00C000", "#9C27B0", "#D32F2F")),
+                PropertyFactory.circleColor(byResult("#FFD600", "#00C000", "#9C27B0", "#D32F2F", "#9E9E9E")),
                 PropertyFactory.circleRadius(7f),
-                PropertyFactory.circleStrokeColor(byResult("#333333", "#FFFFFF", "#333333", "#333333")),
-                PropertyFactory.circleStrokeWidth(byResult(1f, 3f, 1f, 1f)),
+                PropertyFactory.circleStrokeColor(byResult("#333333", "#FFFFFF", "#333333", "#333333", "#333333")),
+                PropertyFactory.circleStrokeWidth(byResult(1f, 3f, 1f, 1f, 1f)),
             )
         }
     )

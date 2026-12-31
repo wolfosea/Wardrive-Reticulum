@@ -1,5 +1,6 @@
 package net.reticulum.wardrive.ui.map
 
+import net.reticulum.wardrive.data.model.WardriveSample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,5 +41,24 @@ class OverlayLayersTest {
     @Test
     fun offShowsNothing() {
         assertFalse(overlayLayers(OverlayMode.OFF, true, true).let { it.uplinkHeatmap || it.downlinkHeatmap || it.downlinkDots })
+    }
+
+    private fun row(ul: Int?, dl: Int?, unconfirmed: Boolean = false) = WardriveSample(
+        timestampMs = 1, lat = 0.0, lon = 0.0, accuracyM = null, provider = null, session = 1, seq = 1,
+        responderId = if (ul != null || dl != null) 1 else null, ulRssiDbm = ul, ulSnrDb = null, txPowerDbm = null,
+        rttMs = null, dlRssiDbm = dl, unconfirmed = unconfirmed,
+    )
+
+    @Test
+    fun oneLinkTestWithAnUplinkDoesNotHideADownlinkImport() {
+        assertEquals(OverlayMode.BOTH, overlayForImport(listOf(row(null, -80), row(null, -85), row(-97, -90))))
+    }
+
+    @Test
+    fun importsWithOneKindOfReadingShowThatKind() {
+        assertEquals(OverlayMode.DL, overlayForImport(listOf(row(null, -80), row(null, null, unconfirmed = true))))
+        assertEquals(OverlayMode.UL, overlayForImport(listOf(row(-80, null), row(null, null))))
+        // Firmware responder files carry an uplink in every answer, and open on it as before.
+        assertEquals(OverlayMode.UL, overlayForImport(listOf(row(-80, -85), row(-81, null), row(null, null))))
     }
 }

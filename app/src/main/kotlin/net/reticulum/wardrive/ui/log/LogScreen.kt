@@ -147,11 +147,22 @@ internal fun LogEntryRow(entry: LogEntry) {
             if (entry.mode == SendMode.NODE) {
                 Text(entry.detail.orEmpty(), style = MaterialTheme.typography.labelSmall)
                 val radios = HeardRadio.decode(entry.radios)
+                // Only a link test says how the other side heard us: the radio named in the line above.
+                if (entry.rssiDbm != null) {
+                    RssiSnrMeters(
+                        rssiDbm = entry.rssiDbm,
+                        snrDb = entry.snrDb,
+                        title = "Uplink",
+                        titleColor = DirectionColors.uplink(MaterialTheme.colorScheme.surface.luminance() < 0.5f),
+                        labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
                 if (radios.isEmpty()) {
                     RssiSnrMeters(
                         rssiDbm = entry.dlRssiDbm,
                         snrDb = entry.dlSnrDb,
-                        title = "Reply signal",
+                        title = "Downlink",
                         titleColor = MaterialTheme.colorScheme.onSurface,
                         labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         modifier = Modifier.padding(top = 3.dp),
@@ -161,7 +172,7 @@ internal fun LogEntryRow(entry: LogEntry) {
                     RssiSnrMeters(
                         rssiDbm = radio.rssi,
                         snrDb = radio.snr,
-                        title = if (radio.answered) radio.name else "${radio.name} (no reply)",
+                        title = if (radio.answered) "${radio.name} downlink" else "${radio.name} (no reply)",
                         titleColor = MaterialTheme.colorScheme.onSurface,
                         labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         modifier = Modifier.padding(top = 3.dp),

@@ -82,11 +82,17 @@ class HudViewModel @Inject constructor(
                 SimpleDateFormat("d MMM yyyy, HH:mm:ss", Locale.getDefault()).format(Date(row.timestampMs)),
                 "%.5f, %.5f".format(Locale.ROOT, row.lat, row.lon),
                 row.rttMs?.let { "Reply in $it ms" },
+                "Only a link test was tried, and nobody answered. That does not mean there is no coverage here."
+                    .takeIf { row.net == NET_UNCONFIRMED },
+                row.ulRssiDbm?.let {
+                    "Uplink, as reported by %08x (unsigned): RSSI $it dBm, SNR ${row.ulSnrDb ?: "?"} dB".format(Locale.ROOT, row.responderId)
+                },
             ) + radios.map { it.describe() }.ifEmpty {
-                listOfNotNull(row.dlRssiDbm?.let { "RSSI $it dBm" }, row.dlSnrDb?.let { "SNR $it dB" })
-            } + when (row.shared) {
-                SHARE_SENT -> "On the public map"
-                SHARE_WITHHELD -> "Kept private: near home"
+                listOfNotNull(row.dlRssiDbm?.let { "Downlink RSSI $it dBm" }, row.dlSnrDb?.let { "Downlink SNR $it dB" })
+            } + when {
+                row.net == NET_UNCONFIRMED -> "Not published: unconfirmed"
+                row.shared == SHARE_SENT -> "On the public map"
+                row.shared == SHARE_WITHHELD -> "Kept private: near home"
                 else -> "Not published yet"
             },
             row.id,
@@ -100,13 +106,12 @@ class HudViewModel @Inject constructor(
         if (public.isEmpty() && private.isEmpty()) return null
         val results = public.map { p -> PingResult.entries.firstOrNull { it.id == p.result } ?: PingResult.NONE } +
             private.map { NodePingRules.resultOf(it.net, it.responderId != null) }
-        val answered = results.count { it == PingResult.RF || it == PingResult.INTERNET }
         val nodes = public.map { it.node }.filter { it.isNotBlank() }.distinct()
         val names = public.map { it.who }.distinct()
         return MapDetail(
             "Square: ${NodePingRules.best(results).words}",
             listOfNotNull(
-                "${results.size} pings, $answered answered",
+                NodePingRules.tally(results),
                 public.maxOfOrNull { it.day }?.let { "Last published ping: $it" },
                 nodes.takeIf { it.isNotEmpty() }?.let { "Radios: " + it.take(10).joinToString(", ") },
                 names.takeIf { it.isNotEmpty() }?.let { "Pinged by: " + it.take(10).joinToString(", ") },

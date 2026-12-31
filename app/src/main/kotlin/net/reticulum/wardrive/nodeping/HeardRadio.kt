@@ -7,7 +7,7 @@ data class HeardRadio(val hash: String, val rssi: Int?, val snr: Double?, val an
     val name: String get() = hash.take(8)
 
     fun describe(): String = if (!answered) "$name: no reply" else {
-        "$name: RSSI ${rssi?.let { "$it dBm" } ?: "not given"}, SNR ${snr?.let { "$it dB" } ?: "not given"}" +
+        "$name: downlink RSSI ${rssi?.let { "$it dBm" } ?: "not given"}, SNR ${snr?.let { "$it dB" } ?: "not given"}" +
             (hops?.let { ", route $it ${if (it == 1) "hop" else "hops"}" } ?: "")
     }
 
@@ -31,4 +31,5 @@ val PingResult.words: String
         PingResult.RF -> "RF link"
         PingResult.HEARD -> "Heard only"
         PingResult.NONE -> "No signal"
+        PingResult.UNCONFIRMED -> "Unconfirmed"
     }

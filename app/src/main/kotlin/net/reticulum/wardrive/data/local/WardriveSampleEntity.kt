@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import net.reticulum.wardrive.data.model.WardriveSample
+import net.reticulum.wardrive.nodeping.NET_UNCONFIRMED
 
 /**
  * One row of the local wardrive database: a probe the phone sent and what (if anything) the
@@ -44,7 +45,7 @@ data class WardriveSampleEntity(
      * else's data (or an old copy of your own) and would be republished under your token.
      */
     @ColumnInfo(defaultValue = "0") val source: Int = SOURCE_RECORDED,
-    /** 0 for bot and firmware samples; for node pings, see NET_PINGED and NET_INTERNET. */
+    /** 0 for bot and firmware samples; for node pings, see NET_PINGED and the values after it. */
     @ColumnInfo(defaultValue = "0") val net: Int = 0,
     /** Live-map state of a node ping, see SHARE_PENDING. */
     @ColumnInfo(defaultValue = "0") val shared: Int = 0,
@@ -74,6 +75,7 @@ fun WardriveSample.toEntity(source: Int = SOURCE_RECORDED) = WardriveSampleEntit
 )
 
 fun WardriveSampleEntity.toModel() = WardriveSample(
+    unconfirmed = net == NET_UNCONFIRMED,
     timestampMs = timestampMs,
     lat = lat,
     lon = lon,

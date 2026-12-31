@@ -558,7 +558,7 @@ class MapViewModel @Inject constructor(
     }
 
     private suspend fun rebuildLocalOverlay(mode: OverlayMode) {
-        // Node pings have no signal strength and are drawn as their own dots, not in the heatmap.
+        // Node pings are drawn as their own dots and squares, not in the heatmap, whatever signal they carry.
         val samples = SessionVisibility.visible(sampleDao.all(), hiddenSessions.hidden.first()).filter { it.net == 0 }.map { it.toModel() }
         val ul = if (mode == OverlayMode.UL || mode == OverlayMode.BOTH) HeatmapGeoJson.build(samples, HeatDirection.UPLINK) else null
         val dl = if (mode == OverlayMode.DL || mode == OverlayMode.BOTH) HeatmapGeoJson.build(samples, HeatDirection.DOWNLINK) else null
@@ -634,7 +634,7 @@ class MapViewModel @Inject constructor(
                     val samples = sampleDao.all().map { it.toModel() }
                     val stream = context.contentResolver.openOutputStream(uri) ?: error("could not open the chosen file")
                     stream.bufferedWriter().use { SampleExporter.write(format, samples, it) }
-                    "Exported ${samples.size} samples as ${format.label}"
+                    SampleExporter.summary(format, samples)
                 }.getOrElse { "Export failed: ${it.message}" }
             }
             _uiState.update { it.copy(dataMessage = message) }
@@ -697,8 +697,7 @@ class MapViewModel @Inject constructor(
         val bounds = parsed.samples.takeIf { it.isNotEmpty() }?.let { l ->
             DataBounds(l.minOf { it.lat }, l.minOf { it.lon }, l.maxOf { it.lat }, l.maxOf { it.lon })
         }
-        val mode = if (parsed.samples.any { it.ulRssiDbm != null || !it.replied } || parsed.samples.none { it.dlRssiDbm != null }) OverlayMode.UL else OverlayMode.DL
-        return ImportOutcome(message, bounds, mode)
+        return ImportOutcome(message, bounds, overlayForImport(parsed.samples))
     }
 
     /** Switches the overlay to the phone's own samples (even if a bot map server is set) and redraws it. */

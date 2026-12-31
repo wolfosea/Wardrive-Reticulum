@@ -1,5 +1,7 @@
 package net.reticulum.wardrive.ui.map
 
+import net.reticulum.wardrive.data.model.WardriveSample
+
 /** Which of the overlay's map layers are visible. */
 data class OverlayLayerVisibility(
     val uplinkHeatmap: Boolean,
@@ -23,4 +25,15 @@ fun overlayLayers(mode: OverlayMode, hasUplink: Boolean, hasDownlink: Boolean): 
     OverlayMode.UL -> OverlayLayerVisibility(hasUplink, false, false)
     OverlayMode.DL -> OverlayLayerVisibility(false, hasDownlink, false)
     OverlayMode.BOTH -> OverlayLayerVisibility(uplinkHeatmap = hasUplink, downlinkHeatmap = false, downlinkDots = hasDownlink)
+}
+
+/**
+ * The overlay to turn on after an import. A few link tests with an uplink reading must not hide a file
+ * that is mostly downlink, so both are shown (each in its own colours) when some rows have only a downlink.
+ */
+fun overlayForImport(samples: List<WardriveSample>): OverlayMode = when {
+    samples.none { it.dlRssiDbm != null } -> OverlayMode.UL
+    samples.none { it.ulRssiDbm != null || it.lost } -> OverlayMode.DL
+    samples.any { it.dlRssiDbm != null && it.ulRssiDbm == null } -> OverlayMode.BOTH
+    else -> OverlayMode.UL
 }

@@ -54,6 +54,7 @@ private val Net = Color(0xFF00C000)
 private val Rf = Color(0xFFFFD600)
 private val Heard = Color(0xFFC05BD6)
 private val Lost = Color(0xFFEF5350)
+private val Unconfirmed = Color(0xFF9E9E9E)
 
 /** Small counters and the radio's state, top-left. */
 @Composable
@@ -80,6 +81,11 @@ internal fun HudCounters(status: NodePingStatus, uploaded: Int, battery: Int?, c
             }
             Chip(Lost, "${status.none}") {
                 about = "Red: no signal" to "Pings with no answer and nothing heard."
+            }
+            // Only a link test can cause one, and that is off by default.
+            if (status.unconfirmed > 0) Chip(Unconfirmed, "${status.unconfirmed}") {
+                about = "Grey: unconfirmed" to "Link tests nobody answered. The repeater may have its responder off, or have " +
+                    "just answered someone else, so these are not counted as lost and stay on this phone."
             }
             Chip(HudText, "$uploaded", Icons.Default.CloudDone) {
                 about = "Published" to "Pings sent to the public map since the app opened. Pings near home are never sent."
