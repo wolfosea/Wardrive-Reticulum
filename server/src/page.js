@@ -42,13 +42,6 @@ export const PAGE = `<!doctype html>
   .pulse.far circle,.pulse.far path{stroke:#c084fc}
   .pulse circle+circle{animation-delay:.35s}
   .pulse circle+circle+circle{animation-delay:.7s}
-  .pin svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 3px #0009)}
-  .pin .body{stroke:#fff;stroke-width:1.5}
-  .pin.radio .body{fill:#f59e0b}
-  .pin.net .body{fill:#3b82f6}
-  .pin.old{opacity:.75}
-  .pin.old .body{fill:#6b7280;stroke:#d1d5db}
-  .pin b{position:absolute;top:-7px;right:-9px;min-width:18px;padding:0 4px;border-radius:9px;background:#a855f7;color:#fff;font:600 11px/18px system-ui;text-align:center}
   #mute{right:8px;top:128px}
   .popping #top,.popping #panel{visibility:hidden}
   @keyframes wave{from{transform:scale(.15);opacity:1}to{transform:scale(1);opacity:0}}
@@ -223,6 +216,8 @@ function draw() {
   $("sRate").textContent = (recent.length ? Math.round(100 * ok / recent.length) : 0) + "%";
   $("sCells").textContent = cells.size;
   $("sNodes").textContent = new Set(recent.map(p => p.node).filter(Boolean)).size;
+  // Node pins stay on top of the squares.
+  rnodes.eachLayer(m => m.bringToFront());
 }
 
 // View settings stay in this browser; the position can be shared in the address.
@@ -321,13 +316,6 @@ let framed = at.length === 3;
 const seen = new Map(), pulses = L.layerGroup().addTo(map);
 let nodeList = [], queued = [], audio, popped = false, stale = false;
 const card = n => popup(n[2] || "Unnamed node", [n[4] || "Node", ...(n[7] ? ["Heard " + ago(n)] : []), ...(n[5] || [])]);
-function pin(radio, old, count) {
-  const w = radio ? 28 : 22, h = radio ? 36 : 29;
-  return L.divIcon({className:"pin " + (old ? "old" : radio ? "radio" : "net"), iconSize:[w, h], iconAnchor:[w / 2, h], popupAnchor:[0, 4 - h],
-    html:"<svg viewBox='0 0 24 32'><path class='body' d='M12 31C12 31 2 19.500 2 11.500a10 10 0 1 1 20 0C22 19.500 12 31 12 31Z'/><circle cx='12' cy='11.500' r='2.600' fill='#fff'/>" +
-      (radio ? "<path d='M7.800 7.300a6 6 0 0 0 0 8.400M16.200 7.300a6 6 0 0 1 0 8.400' fill='none' stroke='#fff' stroke-width='1.600' stroke-linecap='round'/>" : "") +
-      "</svg>" + (count > 1 ? "<b>" + Number(count) + "</b>" : "")});
-}
 function nodeDots() {
   // Redrawing would close an open info box, so that waits until it is shut.
   if (popped) { stale = true; return; }
@@ -342,15 +330,15 @@ function nodeDots() {
   for (const list of places.values()) {
     list.sort((a, b) => b[7] - a[7]);
     const n = list[0], radio = list.some(k => k[3]);
-    // Grey once nothing here has been heard for two days.
-    const old = n[7] > 0 && age(n) > 172800;
+    // Faded once nothing here has been heard for two days.
+    const solid = n[7] > 0 && age(n) > 172800 ? .35 : 1;
     let box = card(n);
     if (list.length > 1) {
       box = popup(list.length + " nodes here", []);
       list.forEach(k => box.appendChild(card(k)));
     }
     line(box, "From rmap.world");
-    L.marker([n[0], n[1]], {icon:pin(radio, old, list.length), zIndexOffset: old ? -500 : radio ? 500 : 0})
+    L.circleMarker([n[0], n[1]], {radius: radio ? 7 : 4, color:"#fff", opacity:solid, weight: radio ? 2 : 1, fillColor: radio ? "#f59e0b" : "#3b82f6", fillOpacity:solid})
       .bindPopup(box, {maxHeight:260}).addTo(rnodes);
   }
 }
