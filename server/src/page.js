@@ -47,7 +47,7 @@ export const PAGE = `<!doctype html>
   .kinds{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;color:var(--muted);font-size:12px}
   .kinds i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
   .popping #top,.popping #panel{visibility:hidden}
-  .heat{position:absolute;pointer-events:none;opacity:.8}
+  .heat{position:absolute;pointer-events:none;opacity:.5}
   #groupkey div{display:flex;gap:6px;align-items:center;margin-top:4px;color:var(--muted);font-size:12px}
   #groupkey i{width:10px;height:10px;border-radius:50%}
   @keyframes wave{from{transform:scale(.15);opacity:1}to{transform:scale(1);opacity:0}}
