@@ -20,6 +20,13 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        // A test build installs beside the released app, so trying a branch never touches its data.
+        if (System.getenv("TEST_BUILD") == "true") {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            manifestPlaceholders["appLabel"] = "Wardrive TEST"
+        }
         // The team's map address, filled in by the GitHub build when the map is deployed.
         val mapUrl = System.getenv("MAP_URL").orEmpty()
             .ifEmpty { providers.gradleProperty("wardriveMapUrl").orNull.orEmpty() }
