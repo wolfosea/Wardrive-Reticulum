@@ -101,6 +101,7 @@ let saved = "dark";
 try { saved = localStorage.getItem("base") || "dark"; } catch (e) {}
 setBase(BASES[saved] ? saved : "dark");
 const layer = L.layerGroup().addTo(map);
+const rnodes = L.layerGroup().addTo(map);
 const hidden = new Set();
 let points = [], after = 0, timer, fitted = false;
 
@@ -202,6 +203,8 @@ function draw() {
   $("sRate").textContent = (recent.length ? Math.round(100 * ok / recent.length) : 0) + "%";
   $("sCells").textContent = cells.size;
   $("sNodes").textContent = new Set(recent.map(p => p.node).filter(Boolean)).size;
+  // Node pins stay on top of the squares.
+  rnodes.eachLayer(m => m.bringToFront());
 }
 
 // View settings stay in this browser; the position can be shared in the address.
@@ -296,7 +299,7 @@ $("clean").addEventListener("click", async e => {
   if (r.ok) { alert("Removed " + out.removed); location.reload(); } else alert("Not removed: " + (out.error || r.status));
 });
 // Node positions, refreshed as rmap changes. Orange are radio nodes.
-const rnodes = L.layerGroup().addTo(map);
+let framed = at.length === 3;
 async function loadRmap() {
   try {
     const r = await fetch("/api/rmap");
@@ -307,6 +310,10 @@ async function loadRmap() {
       L.circleMarker([lat, lon], {radius: radio ? 7 : 4, color:"#fff", weight: radio ? 2 : 1, fillColor: radio ? "#f59e0b" : "#3b82f6", fillOpacity:1})
         .bindPopup(popup(name || "Unnamed node", [kind || "Node", ...(info || []), "From rmap.world"])).addTo(rnodes);
     }
+    // With no pings to show, open wide enough to take in the radio nodes around the city.
+    const near = data.nodes.filter(n => n[3] && Math.abs(n[0] + 33.87) < 1 && Math.abs(n[1] - 151.21) < 1);
+    if (!framed && !points.length && near.length) map.fitBounds(near.map(n => [n[0], n[1]]), {maxZoom:12, padding:[40, 40]});
+    framed = true;
   } catch (e) {}
   setTimeout(loadRmap, 6e5);
 }
