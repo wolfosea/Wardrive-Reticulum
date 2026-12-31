@@ -47,7 +47,7 @@ export const PAGE = `<!doctype html>
   .kinds{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;color:var(--muted);font-size:12px}
   .kinds i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
   .popping #top,.popping #panel{visibility:hidden}
-  .heat{pointer-events:none;border-radius:50%}
+  .heat{position:absolute;pointer-events:none;opacity:.8}
   #groupkey div{display:flex;gap:6px;align-items:center;margin-top:4px;color:var(--muted);font-size:12px}
   #groupkey i{width:10px;height:10px;border-radius:50%}
   @keyframes wave{from{transform:scale(.15);opacity:1}to{transform:scale(1);opacity:0}}
@@ -65,7 +65,7 @@ export const PAGE = `<!doctype html>
 <div id="panel" class="card">
   <button id="toggle"><span>Coverage key and filters</span><span>&#9662;</span></button>
   <div id="body">
-    <div class="row" style="margin:0 0 8px"><label><input type="checkbox" id="pings" checked> Wardrive squares and pings</label></div>
+    <div class="row" style="margin:0 0 8px"><label><input type="checkbox" id="pings" checked> Wardrive squares</label><label><input type="checkbox" id="heat" checked> Heat map</label></div>
     <div class="types" id="types"></div>
     <div id="scale"></div>
     <div class="row">
@@ -82,8 +82,8 @@ export const PAGE = `<!doctype html>
     <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
 <div class="kinds">Node dots:<span><i style="background:#f97316"></i>Standalone repeater</span><span><i style="background:#fde047"></i>Other radio</span><span><i style="background:#a5e8ff"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#fff"></i>Propagation</span><span>Rings: more types there, tap</span></div>
-    <div class="row"><label><input type="checkbox" id="heat" checked> Activity heat</label><label><input type="checkbox" id="groups"> Radio groups</label></div>
-    <small id="clean">Heat compares announcing among nodes on screen: blue quietest, red busiest. It is not radio coverage.</small>
+    <div class="row"><label><input type="checkbox" id="groups"> Radio groups</label></div>
+    <small id="clean">Heat compares announcing among nodes on screen: blue quietest, red busiest, and close nodes add together. It is not radio coverage.</small>
     <div id="groupkey"></div>
     <div class="row"><label><input type="checkbox" id="live" checked> Activity rings</label><button id="replay">Replay last hour</button></div>
     <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
@@ -377,17 +377,31 @@ function groupKey() {
     row.append(mark, text); box.appendChild(row);
   });
 }
-// A soft glow under each spot: bigger and warmer the more often something there has announced.
+// One heat layer for the whole view: each spot adds warmth, so neighbours blend and build up.
 map.createPane("heat");
 map.getPane("heat").style.zIndex = 350;
 map.getPane("heat").style.pointerEvents = "none";
-const heat = L.layerGroup().addTo(map);
-// The usual heat colours, coolest first: blue, green, yellow, red.
-const WARMTH = ["0,90,255", "0,220,90", "255,225,0", "255,40,0"];
+const heat = document.createElement("canvas");
+heat.className = "heat leaflet-zoom-hide";
+map.getPane("heat").appendChild(heat);
+// The usual heat colours from coolest to hottest, looked up by how much warmth a pixel has.
+const PALETTE_HEAT = (() => {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 1;
+  const g = c.getContext("2d"), ramp = g.createLinearGradient(0, 0, 256, 0);
+  [[0, "#0030ff"], [.25, "#005aff"], [.45, "#00dc5a"], [.65, "#ffe100"], [.9, "#ff2800"], [1, "#d00000"]].forEach(([at, colour]) => ramp.addColorStop(at, colour));
+  g.fillStyle = ramp; g.fillRect(0, 0, 256, 1);
+  return g.getImageData(0, 0, 256, 1).data;
+})();
 // Silent for two days counts as no heat at all.
 const busy = n => n[7] > 0 && age(n) > 172800 ? -1 : n[10] || 0;
 function glows() {
-  heat.clearLayers();
+  // Drawn past the screen edges so a drag does not show a cut off, and at half size to stay quick.
+  const size = map.getSize(), edge = 160, k = .5;
+  const w = size.x + 2 * edge, h = size.y + 2 * edge;
+  heat.width = Math.round(w * k); heat.height = Math.round(h * k);
+  heat.style.width = w + "px"; heat.style.height = h + "px";
+  L.DomUtil.setPosition(heat, map.containerPointToLayerPoint([-edge, -edge]));
   if (!$("heat").checked || !$("rmap").checked) return;
   const view = map.getBounds().pad(.2), spots = new Map();
   for (const n of nodeList) {
@@ -396,18 +410,27 @@ function glows() {
     const key = n[0].toFixed(4) + "," + n[1].toFixed(4);
     if (!spots.has(key) || rate > spots.get(key)[1]) spots.set(key, [n, rate]);
   }
+  if (!spots.size) return;
   // Ranked against each other, so quiet areas still show a spread from blue to red.
   const rates = [...spots.values()].map(v => v[1]).sort((a, b) => a - b);
+  const g = heat.getContext("2d", {willReadFrequently:true});
+  g.globalCompositeOperation = "lighter";
   for (const [n, rate] of spots.values()) {
     const level = rates.length > 1 ? rates.indexOf(rate) / (rates.length - 1) : .5;
-    const size = Math.round(70 + level * 100), top = Math.min(3, Math.floor(level * 4));
-    // A wide hot middle, stepping down through the cooler colours to nothing at the edge.
-    const stops = ["rgba(" + WARMTH[top] + ",.75) 0", "rgba(" + WARMTH[top] + ",.65) 28%"];
-    for (let i = top - 1; i >= 0; i--) stops.push("rgba(" + WARMTH[i] + ",.45) " + Math.round(28 + (top - i) * 50 / (top + 1)) + "%");
-    stops.push("rgba(" + WARMTH[0] + ",0) 100%");
-    const html = "<div class='heat' style='width:" + size + "px;height:" + size + "px;background:radial-gradient(circle closest-side," + stops.join(",") + ")'></div>";
-    L.marker([n[0], n[1]], {pane:"heat", interactive:false, keyboard:false, icon:L.divIcon({className:"", html, iconSize:[size, size]})}).addTo(heat);
+    const p = map.latLngToContainerPoint([n[0], n[1]]), x = (p.x + edge) * k, y = (p.y + edge) * k;
+    const r = (60 + level * 50) * k, warm = .22 + level * .6;
+    const fall = g.createRadialGradient(x, y, 0, x, y, r);
+    [[0, 1], [.2, .9], [.45, .6], [.7, .28], [1, 0]].forEach(([at, part]) => fall.addColorStop(at, "rgba(0,0,0," + warm * part + ")"));
+    g.fillStyle = fall; g.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
+  const image = g.getImageData(0, 0, heat.width, heat.height), d = image.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3];
+    if (!a) continue;
+    d[i] = PALETTE_HEAT[a * 4]; d[i + 1] = PALETTE_HEAT[a * 4 + 1]; d[i + 2] = PALETTE_HEAT[a * 4 + 2];
+    d[i + 3] = Math.min(200, a * 2);
+  }
+  g.putImageData(image, 0, 0);
 }
 function group(at, list, solid) {
   const links = list.filter(n => !/nomadnet/i.test(n[4]));
@@ -533,6 +556,7 @@ function feed() {
   });
 }
 map.on("moveend", () => { feed(); glows(); groupKey(); });
+map.on("resize", glows);
 $("heat").onchange = () => { keep(); glows(); };
 $("groups").onchange = () => { keep(); nodeDots(); groupKey(); };
 // Browsers only allow sound after a tap, so the map starts muted.
