@@ -8,12 +8,12 @@ export const PAGE = `<!doctype html>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin=""></script>
 <style>
-  :root{--bg:#141312;--panel:#1e1d1cbf;--raise:#292826b3;--line:#393734;--text:#f2f1ef;--muted:#b5b2ad;--accent:#f59e0b}
+  :root{--bg:#141312;--panel:#1e1d1c73;--raise:#29282659;--line:#393734;--text:#f2f1ef;--muted:#b5b2ad;--accent:#f59e0b}
   *{box-sizing:border-box}
   html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}
   #map{position:absolute;inset:0;background:var(--bg)}
   .dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) sepia(.05)}
-  .card{position:absolute;z-index:1000;background:var(--panel);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px #0008}
+  .card{position:absolute;z-index:1000;background:var(--panel);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px #0008}
   #top{left:8px;right:8px;top:8px;max-width:420px;padding:8px}
   #top b{display:flex;align-items:center;gap:10px;margin:0 2px 8px;color:var(--text);font-size:17px}
   input,select,button{font:inherit;color:var(--text);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:8px}
@@ -35,7 +35,7 @@ export const PAGE = `<!doctype html>
   .stats{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;margin-top:8px;color:var(--muted);font-size:12px}
   .stats strong{display:block;color:var(--text);font-size:17px}
   #status,#clean{display:block;margin-top:8px;color:var(--muted);font-size:12px}
-  .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+  .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#1e1d1cd9;color:var(--text);border:1px solid var(--line)}
   .leaflet-control-zoom{display:none}
   .pulse{pointer-events:none}
   .pulse circle,.pulse path{fill:none;stroke:#a855f7;stroke-width:1.3;animation:wave 2.6s ease-out both}
@@ -74,7 +74,7 @@ export const PAGE = `<!doctype html>
     <div class="row"><label>Fill <input type="range" id="alpha" min="5" max="80" value="30" style="padding:0;vertical-align:middle"></label><label><input type="checkbox" id="edges" checked> Outlines</label></div>
     <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
-    <div class="row"><label><input type="checkbox" id="live" checked> Live pulses</label><button id="replay">Replay last hour</button></div>
+    <div class="row"><label><input type="checkbox" id="pings" checked> Pings</label><label><input type="checkbox" id="live" checked> Activity rings</label><button id="replay">Replay last hour</button></div>
     <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
     <div id="feed"></div>
     <div class="stats">
@@ -221,7 +221,7 @@ function draw() {
 }
 
 // View settings stay in this browser; the position can be shared in the address.
-const PREFS = ["age", "view", "paint", "alpha", "edges", "rmap", "live"];
+const PREFS = ["age", "view", "paint", "alpha", "edges", "rmap", "live", "pings"];
 const value = el => el.type === "checkbox" ? el.checked : el.value;
 function keep() {
   try { localStorage.setItem("view", JSON.stringify(PREFS.map(id => value($(id))))); } catch (e) {}
@@ -419,6 +419,8 @@ async function loadRmap() {
 }
 $("rmap").onchange = e => { keep(); if (e.target.checked) rnodes.addTo(map); else rnodes.remove(); feed(); };
 if (!$("rmap").checked) rnodes.remove();
+$("pings").onchange = e => { keep(); if (e.target.checked) { layer.addTo(map); draw(); } else layer.remove(); };
+if (!$("pings").checked) layer.remove();
 draw();
 poll();
 loadRmap();
