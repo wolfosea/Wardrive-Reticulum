@@ -112,6 +112,10 @@ interface WardriveSampleDao {
     @Query("DELETE FROM wardrive_samples WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    /** This phone's own answered node pings since [fromMs], for skipping squares already covered. */
+    @Query("SELECT * FROM wardrive_samples WHERE net > 0 AND source = 0 AND responderId IS NOT NULL AND timestampMs >= :fromMs")
+    suspend fun answeredSince(fromMs: Long): List<WardriveSampleEntity>
+
     /** Node pings for the map, kept up to date. */
     @Query("SELECT * FROM wardrive_samples WHERE net > 0 ORDER BY timestampMs DESC LIMIT 5000")
     fun observeNodePings(): Flow<List<WardriveSampleEntity>>

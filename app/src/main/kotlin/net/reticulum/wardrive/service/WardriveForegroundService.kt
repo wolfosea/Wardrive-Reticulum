@@ -372,15 +372,19 @@ class WardriveForegroundService : Service() {
         }
         val now = android.os.SystemClock.elapsedRealtime()
         // Half a second of slack, or a fix arriving a little early waits a whole extra round.
-        if (now - lastAutoPingMs < node.autoPingSecs * 1000L - 500L) return
+        if (now - lastAutoPingMs < node.everySecs * 1000L - 500L) return
         if (nodePinger.near(lat, lon)) {
             nodePinger.waitingToMove(true)
             return nodePinger.nextPingAt(0)
         }
         nodePinger.waitingToMove(false)
+        if (nodePinger.covered(lat, lon)) {
+            nodePinger.tell("This square was answered in the last 7 days, so no ping")
+            return nodePinger.nextPingAt(0)
+        }
         lastAutoPingMs = now
-        nodePinger.nextPingAt(now + node.autoPingSecs * 1000L)
-        val wait = net.reticulum.wardrive.nodeping.NodePingRules.replyWait(timeoutSecs, node.autoPingSecs)
+        nodePinger.nextPingAt(now + node.everySecs * 1000L)
+        val wait = net.reticulum.wardrive.nodeping.NodePingRules.replyWait(timeoutSecs, node.everySecs)
         nodePinger.ping(lat, lon, wait, 0, force = true)
     }
 

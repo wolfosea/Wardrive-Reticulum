@@ -3,6 +3,7 @@ export const MAX_PER_DAY = 20_000;
 export const MAX_TOTAL = 500_000;
 export const MAX_NODES = 500;
 export const NODES_PER_REPLY = 100;
+export const MAX_ANSWERS = 4;
 
 /** The believable node addresses in a list: 32 hex characters each. */
 export const cleanNodes = (list) =>
@@ -10,6 +11,20 @@ export const cleanNodes = (list) =>
 const RESULTS = new Set(["rf", "net", "rx", "none"]);
 
 export const cleanName = (v) => String(v || "").replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 24);
+
+// Signal figures come from phones and unsigned radio replies, so anything odd is left out, not trusted.
+const rssi = (v) => (Number.isInteger(v) && v >= -200 && v <= 50 ? v : null);
+const snr = (v) => (Number.isFinite(v) && v >= -50 && v <= 50 ? v : null);
+const signals = (o) => ({ ulRssi: rssi(o.ulRssi), ulSnr: snr(o.ulSnr), dlRssi: rssi(o.dlRssi), dlSnr: snr(o.dlSnr) });
+const shortId = (v) => (typeof v === "string" && /^[0-9a-f]{8}$/.test(v) ? v : "");
+
+/** The radios that answered one ping, as stored: a short JSON list, or null. */
+function cleanAnswers(list) {
+  if (!Array.isArray(list)) return null;
+  const out = list.slice(0, MAX_ANSWERS).filter((a) => a && typeof a === "object").map((a) => ({ node: shortId(a.node), ...signals(a) }))
+    .filter((a) => a.node || a.ulRssi != null || a.ulSnr != null || a.dlRssi != null || a.dlSnr != null);
+  return out.length ? JSON.stringify(out) : null;
+}
 
 /** Returns a clean row, or null when the point is not believable. */
 export function clean(p, now) {
@@ -22,8 +37,10 @@ export function clean(p, now) {
   return {
     id, lat, lon, t, result,
     who: cleanName(p.who) || "anon",
-    node: /^[0-9a-f]{8}$/.test(p.node || "") ? p.node : "",
+    node: shortId(p.node),
     rtt: Number.isInteger(rtt) && rtt >= 0 && rtt < 600_000 ? rtt : null,
+    ...signals(p),
+    answers: cleanAnswers(p.answers),
   };
 }
 

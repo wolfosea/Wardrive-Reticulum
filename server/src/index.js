@@ -27,6 +27,23 @@ async function codeOk(given, wanted) {
   return diff === 0;
 }
 
+// Columns added since the first release. Maps deployed earlier get them on their next request.
+const ADDED = { ulRssi: "INTEGER", ulSnr: "REAL", dlRssi: "INTEGER", dlSnr: "REAL", answers: "TEXT" };
+
+async function migrate(env) {
+  const { results } = await env.DB.prepare("PRAGMA table_info(points)").all();
+  const have = new Set(results.map((c) => c.name));
+  for (const [name, type] of Object.entries(ADDED)) {
+    if (have.has(name)) continue;
+    try {
+      await env.DB.prepare(`ALTER TABLE points ADD COLUMN ${name} ${type}`).run();
+    } catch (e) {
+      // Another instance got there first.
+      if (!String(e?.message).includes("duplicate column")) throw e;
+    }
+  }
+}
+
 let ready;
 function prepareDb(env) {
   ready ??= env.DB.batch([
@@ -39,7 +56,7 @@ function prepareDb(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS nodes (hash TEXT PRIMARY KEY, seen INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS answered (hash TEXT PRIMARY KEY, seen INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS cache (k TEXT PRIMARY KEY, v TEXT NOT NULL, t INTEGER NOT NULL)"),
-  ]).catch((e) => { ready = undefined; throw e; });
+  ]).then(() => migrate(env)).catch((e) => { ready = undefined; throw e; });
   return ready;
 }
 
@@ -58,9 +75,10 @@ async function addPoints(request, env) {
     ).bind(now - 86_400_000).first();
     if (used.total >= MAX_TOTAL || used.today >= MAX_PER_DAY) return json({ error: "full" }, 429);
     const insert = env.DB.prepare(
-      "INSERT OR IGNORE INTO points (id, lat, lon, t, result, who, node, rtt, received) VALUES (?,?,?,?,?,?,?,?,?)",
+      "INSERT OR IGNORE INTO points (id, lat, lon, t, result, who, node, rtt, received, ulRssi, ulSnr, dlRssi, dlSnr, answers) " +
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     );
-    await env.DB.batch(rows.map((r) => insert.bind(r.id, r.lat, r.lon, r.t, r.result, r.who, r.node, r.rtt, now)));
+    await env.DB.batch(rows.map((r) => insert.bind(r.id, r.lat, r.lon, r.t, r.result, r.who, r.node, r.rtt, now, r.ulRssi, r.ulSnr, r.dlRssi, r.dlSnr, r.answers)));
   }
   return json({ accepted: rows.length, rejected: body.points.length - rows.length });
 }
@@ -69,10 +87,11 @@ async function getPoints(url, env) {
   const after = Number.parseInt(url.searchParams.get("after") || "0", 10) || 0;
   const { results } = await env.DB.prepare(
     // Only the date goes out (Australian eastern time), so nobody can follow a tester by the clock.
-    "SELECT seq, lat, lon, date(t / 1000, 'unixepoch', '+10 hours') AS day, result, who, node, rtt " +
+    "SELECT seq, lat, lon, date(t / 1000, 'unixepoch', '+10 hours') AS day, result, who, node, rtt, " +
+      "ulRssi, ulSnr, dlRssi, dlSnr, answers " +
       "FROM points WHERE seq > ? AND t > ? ORDER BY seq LIMIT 5000",
   ).bind(after, Date.now() - KEEP_MS).all();
-  return json({ points: results });
+  return json({ points: results.map((r) => ({ ...r, answers: r.answers ? JSON.parse(r.answers) : null })) });
 }
 
 // Everyone with a name and their totals; the app picks which column to rank by.

@@ -23,6 +23,9 @@ RNode and your Android phone. Results go on a shared public map.
   - *Announce once an hour:* listens for a repeater passing it on.
   - *Radio link test (experimental, off by default):* calls out to radios in direct range running a
     responder, such as [Rrptr](https://github.com/dkmr27/Rrptr) repeaters. No address needed.
+    It can go first on the timer, or test one chosen repeater. Answers heard going to other drivers
+    are logged as heard only.
+- **Skip covered squares (off by default):** the timer stays quiet where you got an answer in the last 7 days.
 - **Signal readings:** RSSI and SNR for each radio that answers.
 - **Shared map:** coverage squares, filters, search and a leaderboard. Squares stay; you can delete your own ping dots on the phone.
 - **Sessions and log:** look back at each drive.
@@ -34,7 +37,8 @@ If you run a repeater, turn on probe replies so others can ping it: `respond_to_
 ## Privacy
 - Nothing is uploaded until you set a **home zone**. Pings inside it (500 m by default) stay on your phone.
 - Once it is set, sharing is **on** unless you switch it off.
-- A shared ping holds its position, result, your chosen name and which radio answered. The map shows
+- A shared ping holds its position, result, your chosen name, the radios that answered and their signal
+  figures. Uplink figures are what a repeater reported, unsigned and unverified. The map shows
   the date, not the time. Points older than 12 months drop off.
 - Addresses of radios that answer are shared without positions, so others can try them.
 - Use a nickname. A gap around your house can still hint at where it is.

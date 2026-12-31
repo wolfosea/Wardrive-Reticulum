@@ -14,7 +14,6 @@ import net.reticulum.wardrive.data.local.WardriveSampleEntity
 import net.reticulum.wardrive.util.MiniJson
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -108,23 +107,8 @@ class LiveUploader @Inject constructor(
     }
 
     private fun post(base: String, settings: NodeSettings, rows: List<WardriveSampleEntity>): Int? {
-        val body = MiniJson.toJson(
-            mapOf(
-                "points" to rows.map { r ->
-                    mapOf(
-                        "id" to "%08x-%d-%d".format(Locale.ROOT, r.session, r.seq, r.timestampMs),
-                        // Four decimals is about 10 m.
-                        "lat" to Math.round(r.lat * 10_000) / 10_000.0,
-                        "lon" to Math.round(r.lon * 10_000) / 10_000.0,
-                        "t" to r.timestampMs,
-                        "result" to NodePingRules.resultOf(r.net, r.responderId != null).id,
-                        "who" to settings.name,
-                        "node" to r.responderId?.takeIf { it != REPEATER_ID }?.let { "%08x".format(Locale.ROOT, it) },
-                        "rtt" to r.rttMs,
-                    )
-                },
-            ),
-        ).toByteArray(Charsets.UTF_8)
+        val body = MiniJson.toJson(mapOf("points" to rows.map { PointPayload.of(it, settings.name) }))
+            .toByteArray(Charsets.UTF_8)
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL("$base/api/points").openConnection() as HttpURLConnection).apply {

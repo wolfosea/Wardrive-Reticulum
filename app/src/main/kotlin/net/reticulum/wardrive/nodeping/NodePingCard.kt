@@ -55,14 +55,14 @@ fun NodePingCard(
             Text("Auto-ping", style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Switch(checked = s.autoPing, onCheckedChange = { v -> viewModel.save { setAutoPing(v) } })
-                Text(if (s.autoPing) "Ping every ${s.autoPingSecs} seconds" else "Off: listen only")
+                Text(if (s.autoPing) "Ping every ${s.everySecs} seconds" else "Off: listen only")
             }
             NodePingRules.AUTO_CHOICES.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { secs ->
                         FilterChip(
-                            selected = s.autoPingSecs == secs,
-                            enabled = s.autoPing,
+                            selected = s.everySecs == secs,
+                            enabled = s.autoPing && (!(s.useLinkTest && s.linkFirst) || secs in 20..30),
                             onClick = { viewModel.save { setAutoPingSecs(secs) } },
                             label = { Text("$secs s") },
                         )
@@ -70,6 +70,12 @@ fun NodePingCard(
                 }
             }
             Text("Short times use more of the shared radio channel.", style = MaterialTheme.typography.bodySmall)
+            Method(
+                "Skip covered squares",
+                "The timer stays quiet in a 300 m square where this phone got an answer in the last 7 days. " +
+                    "A tap on Ping still pings.",
+                s.skipCovered,
+            ) { viewModel.save { setSkipCovered(it) } }
 
             Text("How a ping finds repeaters", style = MaterialTheme.typography.titleSmall)
             Text(
@@ -103,6 +109,33 @@ fun NodePingCard(
                     "${LinkTest.GAP_MS / 1000} seconds between link tests. No answer is saved as unconfirmed, not as no signal.",
                 s.useLinkTest,
             ) { viewModel.save { setUseLinkTest(it) } }
+            if (s.useLinkTest) {
+                Method(
+                    "Link test first (experimental)",
+                    "Every timed ping starts with a link test, every 20 to 30 seconds. The other methods are " +
+                        "tried only if nothing answers. A missed spot gets one more try on a later ping.",
+                    s.linkFirst,
+                ) { viewModel.save { setLinkFirst(it) } }
+                Text("Repeater to test", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (s.linkRepeaters.isEmpty()) "Any in range. Once one has answered you can pick it here."
+                    else "Testing one repeater ignores all others.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                FilterChip(
+                    selected = s.linkTarget.isEmpty(),
+                    onClick = { viewModel.save { setLinkTarget("") } },
+                    label = { Text("Any") },
+                )
+                s.linkRepeaters.sortedBy { it.substringAfter('|').lowercase() }.forEach { entry ->
+                    val id = entry.substringBefore('|')
+                    FilterChip(
+                        selected = s.linkTarget == id,
+                        onClick = { viewModel.save { setLinkTarget(id) } },
+                        label = { Text("${entry.substringAfter('|').ifBlank { "No name" }} (${id.take(8)})") },
+                    )
+                }
+            }
 
             Text("Privacy zone", style = MaterialTheme.typography.titleSmall)
             Text(

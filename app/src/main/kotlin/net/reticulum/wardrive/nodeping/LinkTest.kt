@@ -25,10 +25,16 @@ object LinkTest {
 
     class Pong(val id: ByteArray, val name: String, val heardUsRssi: Int?, val heardUsSnr: Double?)
 
-    fun ping(nonce: ByteArray): ByteArray {
+    /** A ping for anyone, or for the one node whose 16-byte [target] id is given. */
+    fun ping(nonce: ByteArray, target: ByteArray? = null): ByteArray {
         require(nonce.size == NONCE_LEN)
-        return byteArrayOf(VERSION, TYPE_PING) + nonce
+        require(target == null || target.size == ID_LEN)
+        return byteArrayOf(VERSION, TYPE_PING) + nonce + (target ?: ByteArray(0))
     }
+
+    /** The nonce of any pong, whoever's ping it answers, or null for anything else. */
+    fun nonceOf(data: ByteArray): ByteArray? =
+        if (data.size < NAME_AT || data[0] != VERSION || data[1] != TYPE_PONG) null else data.copyOfRange(2, 2 + NONCE_LEN)
 
     /** The answer to the ping carrying [nonce], or null for anything else. Anyone can send these bytes. */
     fun pong(data: ByteArray, nonce: ByteArray): Pong? {

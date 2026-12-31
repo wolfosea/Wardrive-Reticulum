@@ -50,11 +50,13 @@ export const PAGE = `<!doctype html>
   <button id="toggle"><span>Coverage key and filters</span><span>&#9662;</span></button>
   <div id="body">
     <div class="types" id="types"></div>
+    <div id="scale"></div>
     <div class="row">
       <select id="age" aria-label="Age"><option value="0">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option></select>
       <select id="view" aria-label="View"><option value="300">Squares 300 m</option><option value="100">Squares 100 m</option><option value="0">Single pings</option></select>
     </div>
     <div class="row">
+      <select id="paint" aria-label="Colour by"><option value="">Colour by result</option><option value="ulRssi">Uplink signal</option><option value="dlRssi">Downlink signal</option></select>
       <select id="base" aria-label="Map style"><option value="dark">Dark</option><option value="std">Standard</option><option value="topo">Topographic</option><option value="sat">Satellite</option></select>
       <button id="me">My location</button>
     </div>
@@ -109,12 +111,36 @@ function popup(title, lines) {
 }
 const typeOf = id => TYPES.find(t => t.id === id) || TYPES[3];
 
+// Signal colouring: uplink in blues and downlink in oranges, so the two are never read as one scale.
+const BINS = [[-90, "-90 dBm or better"], [-105, "-91 to -105"], [-115, "-106 to -115"], [-999, "below -115"]];
+const RAMPS = {
+  ulRssi: {title:"Uplink: how the repeater says it heard the phone (unverified)", colors:["#e3f2fd", "#64b5f6", "#1e88e5", "#0d47a1"]},
+  dlRssi: {title:"Downlink: how the phone heard the answer", colors:["#fff3e0", "#ffb74d", "#fb8c00", "#bf360c"]}
+};
+const shade = (paint, v) => RAMPS[paint].colors[BINS.findIndex(b => v >= b[0])];
+function drawScale(paint) {
+  const box = $("scale");
+  box.textContent = "";
+  if (!paint) return;
+  line(box, RAMPS[paint].title);
+  BINS.forEach((b, i) => {
+    const row = document.createElement("div"), dot = document.createElement("i"), text = document.createElement("span");
+    row.style.display = "flex"; row.style.gap = "8px"; dot.style.background = RAMPS[paint].colors[i]; text.textContent = b[1];
+    row.append(dot, text); box.appendChild(row);
+  });
+}
+const heard = a => (a.ulRssi != null ? "heard you " + a.ulRssi + " dBm" + (a.ulSnr != null ? " / " + a.ulSnr + " dB" : "") + " (unverified)" : "") +
+  (a.ulRssi != null && a.dlRssi != null ? ", " : "") +
+  (a.dlRssi != null ? "you heard it " + a.dlRssi + " dBm" + (a.dlSnr != null ? " / " + a.dlSnr + " dB" : "") : "");
+
 function draw() {
   layer.clearLayers();
+  const paint = $("paint").value;
+  drawScale(paint);
   const days = Number($("age").value);
   const from = days ? new Date(Date.now() + 36e6 - days * 864e5).toISOString().slice(0, 10) : "";
   const recent = points.filter(p => p.day >= from);
-  const shown = recent.filter(p => !hidden.has(p.result));
+  const shown = recent.filter(p => !hidden.has(p.result) && (!paint || p[paint] != null));
   const size = Number($("view").value), grid = size || 300, cells = new Map();
   for (const p of shown) {
     const dLat = grid / 111320, row = Math.floor(p.lat / dLat);
@@ -130,13 +156,23 @@ function draw() {
     const info = [c.list.length + " pings, " + ok + " answered", "Last: " + c.list.map(p => p.day).sort().pop()];
     TYPES.forEach(k => { const n = c.list.filter(p => p.result === k.id).length; if (n) info.push(k.name + ": " + n); });
     if (nodes.length) info.push("Nodes: " + nodes.join(", "));
-    L.rectangle(c.box, {color:t.color, weight:1, fillColor:t.color, fillOpacity:.55}).bindPopup(popup(t.name, info)).addTo(layer);
+    let color = t.color;
+    if (paint) {
+      const best = Math.max(...c.list.map(p => p[paint]));
+      color = shade(paint, best);
+      info.push("Best " + (paint === "ulRssi" ? "uplink: " : "downlink: ") + best + " dBm");
+    }
+    L.rectangle(c.box, {color, weight:1, fillColor:color, fillOpacity:.55}).bindPopup(popup(t.name, info)).addTo(layer);
   } else for (const p of shown) {
     const t = typeOf(p.result);
     const info = [p.day, p.who];
     if (p.rtt != null) info.push("Reply in " + p.rtt + " ms");
-    if (p.node) info.push("Node " + p.node);
-    L.circleMarker([p.lat, p.lon], {radius:6, color:"#111", weight:1, fillColor:t.color, fillOpacity:1}).bindPopup(popup(t.name, info)).addTo(layer);
+    if (p.answers) p.answers.forEach(a => info.push((a.node || "Repeater") + ": " + (heard(a) || "answered")));
+    else {
+      if (p.node) info.push("Node " + p.node);
+      if (heard(p)) info.push(heard(p));
+    }
+    L.circleMarker([p.lat, p.lon], {radius:6, color:"#111", weight:1, fillColor:paint ? shade(paint, p[paint]) : t.color, fillOpacity:1}).bindPopup(popup(t.name, info)).addTo(layer);
   }
   TYPES.forEach(t => { $("n-" + t.id).textContent = recent.filter(p => p.result === t.id).length; });
   const ok = recent.filter(p => p.result === "rf" || p.result === "net").length;
@@ -172,7 +208,7 @@ async function poll() {
   timer = setTimeout(poll, wait);
 }
 
-$("age").onchange = $("view").onchange = draw;
+$("age").onchange = $("view").onchange = $("paint").onchange = draw;
 $("base").onchange = e => setBase(e.target.value);
 $("toggle").onclick = () => $("panel").classList.toggle("closed");
 if (innerHeight < 700) $("panel").classList.add("closed");

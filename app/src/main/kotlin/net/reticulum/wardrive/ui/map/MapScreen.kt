@@ -445,7 +445,7 @@ fun MapScreen(
                 note = uploadNote,
                 sessionActive = uiState.sessionActive,
                 autoPing = nodeSettings?.autoPing ?: true,
-                autoPingSecs = nodeSettings?.autoPingSecs ?: 30,
+                autoPingSecs = nodeSettings?.everySecs ?: 30,
                 nextPingAtMs = uiState.nodeStatus.nextPingAtMs,
                 pingedAtMs = uiState.nodeStatus.pingedAtMs,
                 waitingToMove = uiState.nodeStatus.waitingToMove,

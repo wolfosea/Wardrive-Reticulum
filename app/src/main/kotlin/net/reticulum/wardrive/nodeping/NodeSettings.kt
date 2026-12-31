@@ -42,11 +42,22 @@ data class NodeSettings(
     val useAnnounce: Boolean = true,
     /** Experimental, so off until switched on. */
     val useLinkTest: Boolean = false,
+    /** The timer sends a link test first, and tries the other methods only when nothing answers it. */
+    val linkFirst: Boolean = false,
+    /** The full id of the one repeater to link test, or empty for any in range. */
+    val linkTarget: String = "",
+    /** Repeaters that have answered a link test, as "id|name". */
+    val linkRepeaters: Set<String> = emptySet(),
+    /** The timer stays quiet in squares that got an answer lately. */
+    val skipCovered: Boolean = false,
     /** When the last announce went out, so restarting does not use up a repeater's allowance. */
     val lastAnnounceMs: Long = 0,
     /** Addresses that have had a path request answered over the radio. */
     val anchors: Set<String> = emptySet(),
 ) {
+    /** Seconds between timed pings. Link-test-first keeps to 20 to 30, so a repeater has time to reopen. */
+    val everySecs: Int get() = if (useLinkTest && linkFirst) autoPingSecs.coerceIn(20, 30) else autoPingSecs
+
     // Keep the home position out of logs.
     override fun toString() = "NodeSettings(liveShare=$liveShare)"
 }
@@ -72,6 +83,10 @@ class NodeSettingsRepository @Inject constructor(private val dataStore: DataStor
         val USE_PROBE = booleanPreferencesKey("node_use_probe")
         val USE_ANNOUNCE = booleanPreferencesKey("node_use_announce")
         val USE_LINK = booleanPreferencesKey("node_use_link_test")
+        val LINK_FIRST = booleanPreferencesKey("node_link_first")
+        val LINK_TARGET = stringPreferencesKey("node_link_target")
+        val LINK_REPEATERS = stringSetPreferencesKey("node_link_repeaters")
+        val SKIP_COVERED = booleanPreferencesKey("node_skip_covered")
         val LAST_ANNOUNCE = longPreferencesKey("node_last_announce")
         val ANCHORS = stringSetPreferencesKey("node_anchors")
     }
@@ -93,6 +108,10 @@ class NodeSettingsRepository @Inject constructor(private val dataStore: DataStor
             useProbe = p[USE_PROBE] ?: true,
             useAnnounce = p[USE_ANNOUNCE] ?: true,
             useLinkTest = p[USE_LINK] ?: false,
+            linkFirst = p[LINK_FIRST] ?: false,
+            linkTarget = p[LINK_TARGET].orEmpty(),
+            linkRepeaters = p[LINK_REPEATERS].orEmpty(),
+            skipCovered = p[SKIP_COVERED] ?: false,
             lastAnnounceMs = p[LAST_ANNOUNCE] ?: 0L,
             anchors = p[ANCHORS].orEmpty(),
             autoPing = p[AUTO] ?: true,
@@ -130,11 +149,22 @@ class NodeSettingsRepository @Inject constructor(private val dataStore: DataStor
     suspend fun setUseProbe(v: Boolean) = dataStore.edit { it[USE_PROBE] = v }
     suspend fun setUseAnnounce(v: Boolean) = dataStore.edit { it[USE_ANNOUNCE] = v }
     suspend fun setUseLinkTest(v: Boolean) = dataStore.edit { it[USE_LINK] = v }
+    suspend fun setLinkFirst(v: Boolean) = dataStore.edit { it[LINK_FIRST] = v }
+    suspend fun setLinkTarget(v: String) = dataStore.edit { it[LINK_TARGET] = v }
+    suspend fun setSkipCovered(v: Boolean) = dataStore.edit { it[SKIP_COVERED] = v }
+    /** Keeps the twenty most recent, one entry per id. */
+    suspend fun addLinkRepeaters(found: List<Pair<String, String>>) = dataStore.edit { p ->
+        if (found.isNotEmpty()) {
+            val ids = found.map { it.first }.toSet()
+            val old = p[LINK_REPEATERS].orEmpty().filter { it.substringBefore('|') !in ids }
+            p[LINK_REPEATERS] = (old + found.map { "${it.first}|${it.second}" }).takeLast(20).toSet()
+        }
+    }
     suspend fun setLastAnnounce(v: Long) = dataStore.edit { it[LAST_ANNOUNCE] = v }
     suspend fun addAnchors(hashes: List<String>) = dataStore.edit { p ->
         if (hashes.isNotEmpty()) {
             p[ANCHORS] = (p[ANCHORS].orEmpty().toList() - hashes.toSet() + hashes).takeLast(NodePingRules.MAX_KNOWN_NODES).toSet()
         }
     }
-    suspend fun forgetKnownNodes() = dataStore.edit { it.remove(KNOWN); it.remove(ANSWERED); it.remove(ANCHORS) }
+    suspend fun forgetKnownNodes() = dataStore.edit { it.remove(KNOWN); it.remove(ANSWERED); it.remove(ANCHORS); it.remove(LINK_REPEATERS); it.remove(LINK_TARGET) }
 }
