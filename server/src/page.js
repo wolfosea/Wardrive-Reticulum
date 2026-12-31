@@ -43,6 +43,8 @@ export const PAGE = `<!doctype html>
   .pulse circle+circle{animation-delay:.35s}
   .pulse circle+circle+circle{animation-delay:.7s}
   #mute{right:8px;top:128px}
+  .kinds{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;color:var(--muted);font-size:12px}
+  .kinds i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
   .popping #top,.popping #panel{visibility:hidden}
   @keyframes wave{from{transform:scale(.15);opacity:1}to{transform:scale(1);opacity:0}}
   #feed button{display:block;width:100%;text-align:left;margin-top:6px}
@@ -74,6 +76,7 @@ export const PAGE = `<!doctype html>
     <div class="row"><label>Fill <input type="range" id="alpha" min="5" max="80" value="30" style="padding:0;vertical-align:middle"></label><label><input type="checkbox" id="edges" checked> Outlines</label></div>
     <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
+<div class="kinds"><span><i style="background:#f59e0b"></i>RF</span><span><i style="background:#3b82f6"></i>Backbone</span><span><i style="background:#22c55e"></i>Other</span><span><i style="background:#ef4444"></i>Several</span></div>
     <div class="row"><label><input type="checkbox" id="pings" checked> Pings</label><label><input type="checkbox" id="live" checked> Activity rings</label><button id="replay">Replay last hour</button></div>
     <small id="clean">Pulses are nodes rmap.world has just heard, by radio or internet.</small>
     <div id="feed"></div>
@@ -316,32 +319,67 @@ let framed = at.length === 3;
 const seen = new Map(), pulses = L.layerGroup().addTo(map);
 let nodeList = [], queued = [], audio, popped = false, stale = false;
 const card = n => popup(n[2] || "Unnamed node", [n[4] || "Node", ...(n[7] ? ["Heard " + ago(n)] : []), ...(n[5] || [])]);
+// Radio is yellow, backbone blue, anything else green. Red means several nodes share a spot.
+const COLOUR = {radio:"#f59e0b", backbone:"#3b82f6", other:"#22c55e"};
+const hue = n => n[3] ? COLOUR.radio : /backbone/i.test(n[4]) ? COLOUR.backbone : COLOUR.other;
+// Faded once nothing has been heard for two days.
+const faded = n => n[7] > 0 && age(n) > 172800 ? .35 : 1;
+function dot(at, colour, solid) {
+  return L.circleMarker(at, {radius:7, color:"#fff", opacity:solid, weight:2, fillColor:colour, fillOpacity:solid, bubblingMouseEvents:false});
+}
+function nodeBox(n) {
+  const box = card(n);
+  line(box, "From rmap.world");
+  return box;
+}
+// The spot that is fanned out, and the lines and dots drawn for it.
+let fanned = "", fan = [];
+function fold() {
+  fan.forEach(m => rnodes.removeLayer(m));
+  fan = [];
+}
+function spread(at, list) {
+  fold();
+  const centre = map.latLngToContainerPoint([list[0][0], list[0][1]]);
+  const spots = list.map((n, i) => {
+    // A ring for a few nodes, a spiral for many so they do not sit on each other.
+    const many = list.length > 10;
+    const r = many ? 34 + i * 4.5 : 46, turn = many ? i * 2.4 : i * 2 * Math.PI / list.length - Math.PI / 2;
+    return map.containerPointToLatLng([centre.x + r * Math.cos(turn), centre.y + r * Math.sin(turn)]);
+  });
+  spots.forEach(p => fan.push(L.polyline([[list[0][0], list[0][1]], p], {color:"#fff", weight:1.5, opacity:.75, interactive:false})));
+  fan.push(dot([list[0][0], list[0][1]], "#ef4444", 1).on("click", () => { fanned = ""; fold(); }));
+  list.forEach((n, i) => fan.push(dot(spots[i], hue(n), faded(n)).bindPopup(nodeBox(n), {maxHeight:260})));
+  fan.forEach(m => rnodes.addLayer(m));
+}
 function nodeDots() {
   // Redrawing would close an open info box, so that waits until it is shut.
   if (popped) { stale = true; return; }
   stale = false;
   rnodes.clearLayers();
+  fan = [];
   const places = new Map();
   for (const n of nodeList) {
-    const at = n[0] + "," + n[1];
+    // Within a few metres counts as the same spot.
+    const at = n[0].toFixed(4) + "," + n[1].toFixed(4);
     if (!places.has(at)) places.set(at, []);
     places.get(at).push(n);
   }
-  for (const list of places.values()) {
+  let again;
+  for (const [at, list] of places) {
     list.sort((a, b) => b[7] - a[7]);
-    const n = list[0], radio = list.some(k => k[3]);
-    // Faded once nothing here has been heard for two days.
-    const solid = n[7] > 0 && age(n) > 172800 ? .35 : 1;
-    let box = card(n);
-    if (list.length > 1) {
-      box = popup(list.length + " nodes here", []);
-      list.forEach(k => box.appendChild(card(k)));
+    const n = list[0];
+    if (list.length === 1) {
+      dot([n[0], n[1]], hue(n), faded(n)).bindPopup(nodeBox(n), {maxHeight:260}).addTo(rnodes);
+      continue;
     }
-    line(box, "From rmap.world");
-    L.circleMarker([n[0], n[1]], {radius: radio ? 7 : 4, color:"#fff", opacity:solid, weight: radio ? 2 : 1, fillColor: radio ? "#f59e0b" : "#3b82f6", fillOpacity:solid})
-      .bindPopup(box, {maxHeight:260}).addTo(rnodes);
+    dot([n[0], n[1]], "#ef4444", faded(n)).on("click", () => { fanned = at; spread(at, list); }).addTo(rnodes);
+    if (at === fanned) again = list;
   }
+  if (again) spread(fanned, again);
 }
+// Tapping the map or zooming folds the nodes back up.
+map.on("click zoomstart", () => { fanned = ""; fold(); });
 map.on("popupopen", () => { popped = true; document.body.classList.add("popping"); });
 map.on("popupclose", () => { popped = false; document.body.classList.remove("popping"); if (stale) nodeDots(); });
 const WAVE = "<svg viewBox='-40 -40 80 80' width='200' height='200'><circle r='38'/><circle r='38'/><circle r='38'/><path d='M0 -14V-36M0 14V36M-14 0H-36M14 0H36M-10 -10L-26 -26M10 10L26 26M-10 10L-26 26M10 -10L26 -26'/></svg>";
@@ -365,7 +403,7 @@ function pong(radio) {
 }
 function pulse(n) {
   if (!$("live").checked || !$("rmap").checked || document.hidden || !inView(n)) return;
-  const m = L.marker([n[0], n[1]], {interactive:false, zIndexOffset:-1000, icon:L.divIcon({className:"pulse" + (n[3] ? "" : " far"), html:WAVE, iconSize:[200, 200]})}).addTo(pulses);
+  const m = L.marker([n[0], n[1]], {interactive:false, zIndexOffset:-1000, icon:L.divIcon({className:"pulse" + (!n[3] && /backbone/i.test(n[4]) ? " far" : ""), html:WAVE, iconSize:[200, 200]})}).addTo(pulses);
   setTimeout(() => pulses.removeLayer(m), 3400);
   pong(n[3]);
 }
