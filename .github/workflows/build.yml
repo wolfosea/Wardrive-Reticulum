@@ -1,8 +1,7 @@
 name: Build APK
 on:
   push:
-    # The extra branch is built for testing. Only main and version tags deploy the map.
-    branches: [main, feature/link-test-phase2]
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -56,9 +55,8 @@ jobs:
       - name: Test and build the app
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-          # A test build skips the deploy, so it is given the live map's address.
-          MAP_URL: ${{ needs.map-server.outputs.url || (github.ref != 'refs/heads/main' && 'https://wardrive-reticulum.wolfoseacnasaig.workers.dev') || '' }}
-          TEST_BUILD: ${{ github.ref == 'refs/heads/feature/link-test-phase2' }}
+          # Without a deploy in this run, the app is still given the live map's address.
+          MAP_URL: ${{ needs.map-server.outputs.url || 'https://wardrive-reticulum.wolfoseacnasaig.workers.dev' }}
         run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
@@ -83,7 +81,7 @@ jobs:
           apk="wardrive-reticulum-${GITHUB_REF_NAME}.apk"
           # Works whether the release was made on the website (which creates the tag) or not at all.
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --prerelease \
-              --title "Wardrive Reticulum ${GITHUB_REF_NAME} (early test)" \
-              --notes "Early test build. See docs/SETUP.md to get started, and open an issue with field reports."
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --latest \
+              --title "Wardrive Reticulum ${GITHUB_REF_NAME}" \
+              --notes "See docs/SETUP.md to get started, and open an issue with field reports."
           gh release upload "$GITHUB_REF_NAME" "$apk" --clobber -R "$GITHUB_REPOSITORY"

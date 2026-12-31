@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.wolfosea.wardrivereticulum"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         // A test build installs beside the released app, so trying a branch never touches its data.
         if (System.getenv("TEST_BUILD") == "true") {

@@ -1300,7 +1300,7 @@ private fun setupNodeLayer(style: Style) {
             setFilter(only("square"))
             setProperties(
                 PropertyFactory.fillColor(byResult("#FFD600", "#00C000", "#9C27B0", "#D32F2F", "#9E9E9E")),
-                PropertyFactory.fillOpacity(0.4f),
+                PropertyFactory.fillOpacity(0.3f),
                 PropertyFactory.fillOutlineColor(byResult("#C7A600", "#00C000", "#9C27B0", "#D32F2F", "#9E9E9E")),
             )
         }

@@ -52,14 +52,17 @@ export const PAGE = `<!doctype html>
     <div class="types" id="types"></div>
     <div id="scale"></div>
     <div class="row">
-      <select id="age" aria-label="Age"><option value="0">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option></select>
-      <select id="view" aria-label="View"><option value="300">Squares 300 m</option><option value="100">Squares 100 m</option><option value="0">Single pings</option></select>
+      <select id="age" aria-label="Age"><option value="0">All time</option><option value="1">Last day</option><option value="90">Last 90 days</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option></select>
+      <select id="view" aria-label="View"><option value="300">Squares 300 m</option><option value="100">Squares 100 m</option><option value="1000">Squares 1 km</option><option value="0">Single pings</option></select>
     </div>
     <div class="row">
       <select id="paint" aria-label="Colour by"><option value="">Colour by result</option><option value="ulRssi">Uplink signal</option><option value="dlRssi">Downlink signal</option></select>
       <select id="base" aria-label="Map style"><option value="dark">Dark</option><option value="std">Standard</option><option value="topo">Topographic</option><option value="sat">Satellite</option></select>
       <button id="me">My location</button>
     </div>
+    <div class="row"><select id="node" aria-label="Repeater"><option value="">All repeaters</option></select></div>
+    <div class="row"><label>Fill <input type="range" id="alpha" min="5" max="80" value="30" style="padding:0;vertical-align:middle"></label><label><input type="checkbox" id="edges" checked> Outlines</label></div>
+    <div class="row"><button id="fit">Show all pings</button><button id="copy">Copy link to this view</button></div>
     <div class="row"><label><input type="checkbox" id="rmap" checked> Reticulum nodes from <a href="https://rmap.world/" target="_blank" rel="noopener">rmap.world</a></label></div>
     <div class="stats">
       <div><strong id="sPings">0</strong>pings</div><div><strong id="sRate">0%</strong>answered</div>
@@ -133,13 +136,32 @@ const heard = a => (a.ulRssi != null ? "heard you " + a.ulRssi + " dBm" + (a.ulS
   (a.ulRssi != null && a.dlRssi != null ? ", " : "") +
   (a.dlRssi != null ? "you heard it " + a.dlRssi + " dBm" + (a.dlSnr != null ? " / " + a.dlSnr + " dB" : "") : "");
 
+// A square with rounded corners and a small gap to its neighbours.
+function rounded(box) {
+  const [[s0, w0], [n0, e0]] = box, gy = (n0 - s0) * .03, gx = (e0 - w0) * .03;
+  const s = s0 + gy, n = n0 - gy, w = w0 + gx, e = e0 - gx, ry = (n - s) * .25, rx = (e - w) * .25, ring = [];
+  const corner = (a, c, b) => [0, .25, .5, .75, 1].forEach(t => ring.push([0, 1].map(i => (1 - t) * (1 - t) * a[i] + 2 * (1 - t) * t * c[i] + t * t * b[i])));
+  corner([s + ry, w], [s, w], [s, w + rx]);
+  corner([s, e - rx], [s, e], [s + ry, e]);
+  corner([n - ry, e], [n, e], [n, e - rx]);
+  corner([n, w + rx], [n, w], [n - ry, w]);
+  return ring;
+}
+const radios = p => (p.answers ? p.answers.map(a => a.node) : [p.node]).filter(Boolean);
+function listRadios() {
+  const pick = $("node"), have = new Set([...pick.options].map(o => o.value));
+  for (const n of new Set(points.flatMap(radios))) if (!have.has(n)) pick.add(new Option("Repeater " + n, n));
+}
+
 function draw() {
   layer.clearLayers();
+  listRadios();
+  const only = $("node").value, alpha = Number($("alpha").value) / 100, edge = $("edges").checked ? 1.5 : 0;
   const paint = $("paint").value;
   drawScale(paint);
   const days = Number($("age").value);
   const from = days ? new Date(Date.now() + 36e6 - days * 864e5).toISOString().slice(0, 10) : "";
-  const recent = points.filter(p => p.day >= from);
+  const recent = points.filter(p => p.day >= from && (!only || radios(p).includes(only)));
   const shown = recent.filter(p => !hidden.has(p.result) && (!paint || p[paint] != null));
   const size = Number($("view").value), grid = size || 300, cells = new Map();
   for (const p of shown) {
@@ -162,10 +184,10 @@ function draw() {
       color = shade(paint, best);
       info.push("Best " + (paint === "ulRssi" ? "uplink: " : "downlink: ") + best + " dBm");
     }
-    L.rectangle(c.box, {color, weight:1, fillColor:color, fillOpacity:.55}).bindPopup(popup(t.name, info)).addTo(layer);
+    L.polygon(rounded(c.box), {color, weight:edge, opacity:.8, fillColor:color, fillOpacity:alpha}).bindPopup(popup(t.name, info)).addTo(layer);
   } else for (const p of shown) {
     const t = typeOf(p.result);
-    const info = [p.day, p.who];
+    const info = [p.day];
     if (p.rtt != null) info.push("Reply in " + p.rtt + " ms");
     if (p.answers) p.answers.forEach(a => info.push((a.node || "Repeater") + ": " + (heard(a) || "answered")));
     else {
@@ -181,6 +203,20 @@ function draw() {
   $("sCells").textContent = cells.size;
   $("sNodes").textContent = new Set(recent.map(p => p.node).filter(Boolean)).size;
 }
+
+// View settings stay in this browser; the position can be shared in the address.
+const PREFS = ["age", "view", "paint", "alpha", "edges", "rmap"];
+const value = el => el.type === "checkbox" ? el.checked : el.value;
+function keep() {
+  try { localStorage.setItem("view", JSON.stringify(PREFS.map(id => value($(id))))); } catch (e) {}
+}
+try {
+  const old = JSON.parse(localStorage.getItem("view") || "[]");
+  PREFS.forEach((id, i) => { if (old[i] != null) $(id)[$(id).type === "checkbox" ? "checked" : "value"] = old[i]; });
+} catch (e) {}
+const at = location.hash.slice(1).split("/").map(Number);
+if (at.length === 3 && at.every(Number.isFinite)) { map.setView([at[1], at[2]], at[0]); fitted = true; }
+const fit = () => { if (points.length) map.fitBounds(points.map(p => [p.lat, p.lon]), {maxZoom:15, paddingTopLeft:[24, 110], paddingBottomRight:[24, $("panel").offsetHeight + 40]}); };
 
 TYPES.forEach(t => {
   const b = document.createElement("button"), dot = document.createElement("i"), n = document.createElement("em");
@@ -199,7 +235,7 @@ async function poll() {
     const data = await r.json();
     for (const p of data.points) { after = p.seq; points.push(p); }
     if (data.points.length) draw();
-    if (!fitted && data.points.length) { fitted = true; map.fitBounds(data.points.map(p => [p.lat, p.lon]), {maxZoom:15, paddingTopLeft:[24, 110], paddingBottomRight:[24, $("panel").offsetHeight + 40]}); }
+    if (!fitted && data.points.length) { fitted = true; fit(); }
     if (data.points.length === 5000) wait = 200;
     $("status").textContent = points.length ? "Live. Tap a square for details." : "No pings yet. Be the first.";
   } catch (e) {
@@ -208,7 +244,14 @@ async function poll() {
   timer = setTimeout(poll, wait);
 }
 
-$("age").onchange = $("view").onchange = $("paint").onchange = draw;
+["age", "view", "paint", "node", "alpha", "edges"].forEach(id => { $(id).onchange = () => { keep(); draw(); }; });
+$("fit").onclick = fit;
+$("copy").onclick = async () => {
+  const c = map.getCenter();
+  location.hash = [map.getZoom(), c.lat.toFixed(4), c.lng.toFixed(4)].join("/");
+  try { await navigator.clipboard.writeText(location.href); $("status").textContent = "Link copied"; }
+  catch (e) { $("status").textContent = "Copy the address from the address bar"; }
+};
 $("base").onchange = e => setBase(e.target.value);
 $("toggle").onclick = () => $("panel").classList.toggle("closed");
 if (innerHeight < 700) $("panel").classList.add("closed");
@@ -267,7 +310,8 @@ async function loadRmap() {
   } catch (e) {}
   setTimeout(loadRmap, 6e5);
 }
-$("rmap").onchange = e => { if (e.target.checked) rnodes.addTo(map); else rnodes.remove(); };
+$("rmap").onchange = e => { keep(); if (e.target.checked) rnodes.addTo(map); else rnodes.remove(); };
+if (!$("rmap").checked) rnodes.remove();
 draw();
 poll();
 loadRmap();
