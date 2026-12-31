@@ -417,7 +417,9 @@ function glows() {
   for (const [n, rate] of spots.values()) {
     const level = rates.length > 1 ? rates.indexOf(rate) / (rates.length - 1) : .5;
     const p = map.latLngToContainerPoint([n[0], n[1]]), x = (p.x + edge) * k, y = (p.y + edge) * k;
-    const r = (60 + level * 50) * k, warm = .2 + level * .5;
+    // About 6 to 10 km on the ground, so it shrinks as you zoom out. Kept big enough to see, and not huge up close.
+    const metresPerPixel = 156543 * Math.cos(n[0] * Math.PI / 180) / Math.pow(2, map.getZoom());
+    const r = Math.max(14, Math.min(100, (6000 + level * 4000) / metresPerPixel)) * k, warm = .2 + level * .5;
     const fall = g.createRadialGradient(x, y, 0, x, y, r);
     [[0, 1], [.2, .9], [.45, .6], [.7, .28], [1, 0]].forEach(([at, part]) => fall.addColorStop(at, "rgba(0,0,0," + warm * part + ")"));
     g.fillStyle = fall; g.fillRect(x - r, y - r, 2 * r, 2 * r);
