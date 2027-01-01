@@ -1,52 +1,88 @@
-# Warrigal Wardrive
+<p align="center"><img src="docs/logo.jpg" width="520" alt="Warrigal Wardrive: a running dingo drawn as a network of stars"></p>
 
-<p align="center"><img src="docs/logo.jpg" width="480" alt="Warrigal Wardrive: a running dingo drawn as a network of stars"></p>
+<p align="center"><b>Map where your pack can be heard.</b><br>
+LoRa coverage mapping for Reticulum networks, from your Android phone and an RNode radio.</p>
 
-Map LoRa coverage on [Reticulum](https://reticulum.network) networks while you drive or walk, using an
-RNode and your Android phone. Results go on a shared public map.
+<p align="center"><a href="../../releases/latest"><b>Download for Android</b></a> &nbsp;·&nbsp;
+<a href="https://wardrive-reticulum.wolfoseacnasaig.workers.dev"><b>Open the live map</b></a> &nbsp;·&nbsp;
+<a href="docs/SETUP.md"><b>Setup guide</b></a></p>
 
-Part of the Warrigal family, alongside [Warrigal chat](https://github.com/wolfosea/Warrigal). Warrigal is
-the Dharawal word for the dingo. This app was formerly called Wardrive Reticulum.
+> **Beta release.** Warrigal Wardrive is in beta for testing and feedback.
+> Collaborators are welcome: [send a field report or idea](../../issues), or open a pull request.
 
-**[Download the app](../../releases)** · **[Public map](https://wardrive-reticulum.wolfoseacnasaig.workers.dev)** · **[Setup guide](docs/SETUP.md)**
+## The Warrigal family
 
-> **Early test version.** The ways of finding repeaters are new and still being proven in the field.
-> Field reports are very welcome: [open an issue](../../issues).
+| App | What it does |
+| --- | --- |
+| **[Warrigal](https://github.com/wolfosea/Warrigal)** | Private, off-grid group chat and team map for Android |
+| **[Warrigal Desktop](https://github.com/wolfosea/Warrigal-Desktop)** | Warrigal for Windows and Linux |
+| **Warrigal Wardrive** (this page) | Coverage mapping, to see where your radios reach |
+
+**Warrigal** is the Dharawal word for the dingo. Dingoes howl to find one another across long distances,
+and this app does the same: it calls out, listens for who answers and puts the result on a map.
+
+## The app
+
+![Warrigal Wardrive: the map screen, repeater settings and the leaderboard](docs/screens/app.png)
+
+<p align="center"><sub>Screen illustrations with sample data.</sub></p>
+
+### Ping your way
+- **Ping:** one test, right where you are.
+- **Ping + Listen:** pings on a timer while you drive or walk.
+- **Listen:** records the radios you hear and sends nothing.
+
+### Finds repeaters for you
+Each method has its own switch in Settings.
+
+| Method | How it works |
+| --- | --- |
+| **Ask who's there** | Sends a Reticulum path request that a nearby repeater can answer |
+| **Ping known radios** | Pings radios that have probe replies switched on |
+| **Announce once an hour** | Listens for a repeater passing your announce on |
+| **Radio link test** (experimental, off by default) | Calls radios in direct range running a responder, such as [Rrptr](https://github.com/dkmr27/Rrptr) |
+
+### See your results
+- **Colour-coded squares** for radio links, internet reach, heard-only and no signal.
+- **Signal readings:** RSSI and SNR for each radio that answers.
+- **Sessions and log** to look back over every drive.
+- **Skip covered squares** to save airtime where you already have an answer.
+
+## The live map
+
+![The public map, showing Reticulum nodes and their activity around Sydney](docs/screens/web-map.jpg)
+
+Every shared ping builds one public picture of coverage. Search for a town, filter by result or repeater,
+switch map styles and climb the leaderboard. The map also shows Reticulum nodes listed on
+[rmap.world](https://rmap.world/).
 
 ## What you need
 - Android 10 or later
 - An RNode radio
-- Columba or Sideband on the same phone (it runs the radio). MeshChatX may work but is untested.
+- [Columba](https://github.com/torlando-tech/columba) or Sideband on the same phone, to run the radio
 
-## What it does
-- **Three buttons:** Ping (once), Ping + Listen (on a timer), and Listen only (sends nothing).
-- **Finds repeaters for you**, several ways, each with its own switch in Settings:
-  - *Ask who's there:* a Reticulum path request that a nearby repeater can answer.
-  - *Ping known radios:* radios that have probe replies switched on.
-  - *Announce once an hour:* listens for a repeater passing it on.
-  - *Radio link test (experimental, off by default):* calls out to radios in direct range running a
-    responder, such as [Rrptr](https://github.com/dkmr27/Rrptr) repeaters. No address needed.
-    It can go first on the timer, or test one chosen repeater. Answers heard going to other drivers
-    are logged as heard only.
-- **Skip covered squares (off by default):** the timer stays quiet where you got an answer in the last 7 days.
-- **Signal readings:** RSSI and SNR for each radio that answers.
-- **Shared map:** coverage squares, filters, search and a leaderboard. Squares stay; you can delete your own ping dots on the phone.
-- **Sessions and log:** look back at each drive.
+## Get started
+1. Download the newest APK from [Releases](../../releases/latest) and install it.
+2. Connect your radio in Columba or Sideband, with that app's internet connections turned off.
+3. Paste its access key into Warrigal Wardrive under **Settings, Signal readings**.
+4. Pick a name, set your home zone, then **Ping**.
 
-## Help the network show up
-If you run a repeater, turn on probe replies so others can ping it: `respond_to_probes = Yes` under
+The [setup guide](docs/SETUP.md) covers each step.
+
+## Your privacy
+- Nothing is uploaded until you set a **home zone**. Pings inside it (500 m by default) stay on your phone.
+- After that, sharing is on, and you can switch it off at any time.
+- A shared ping holds its position, result, your chosen name, the radios that answered and their signal
+  figures. Uplink figures are as reported by the repeater. The map shows the date, not the time.
+- Points older than 12 months are removed from the map.
+- Addresses of radios that answer are shared without positions, so others can try them.
+- Use a nickname: a gap around your house can still hint at where it is.
+- Exported files include every point, including those near home.
+
+## Help grow the network
+Run a repeater? Turn on probe replies so others can ping it: set `respond_to_probes = Yes` under
 `[reticulum]` on a Reticulum transport server. microReticulum transport firmware has it on by default.
 
-## Privacy
-- Nothing is uploaded until you set a **home zone**. Pings inside it (500 m by default) stay on your phone.
-- Once it is set, sharing is **on** unless you switch it off.
-- A shared ping holds its position, result, your chosen name, the radios that answered and their signal
-  figures. Uplink figures are what a repeater reported, unsigned and unverified. The map shows
-  the date, not the time. Points older than 12 months drop off.
-- Addresses of radios that answer are shared without positions, so others can try them.
-- Use a nickname. A gap around your house can still hint at where it is.
-- Exported files are **not** trimmed.
-
-## Credits and licence
+## Licence and credits
 Built on [rns-wardrive-app](https://git.rns.moscow/deuxyeux/rns-wardrive-app) by Nickie Deuxyeux.
-MIT, see [LICENSE](LICENSE).
+Released under the MIT licence, see [LICENSE](LICENSE).
