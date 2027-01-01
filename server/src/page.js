@@ -3,21 +3,22 @@ export const PAGE = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Wardrive Reticulum</title>
+<title>Warrigal Reticulum Map</title>
 <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/wolfosea/Wardrive-Reticulum/main/docs/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin=""></script>
 <style>
-  :root{--bg:#141312;--panel:#1e1d1c73;--raise:#29282659;--line:#393734;--text:#f2f1ef;--muted:#b5b2ad;--accent:#f59e0b}
+  :root{--bg:#000000;--panel:#1c170873;--raise:#2b240c59;--line:#3d3210;--text:#f2e8dc;--muted:#cfc5a4;--accent:#c29a52}
   *{box-sizing:border-box}
   html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}
   #map{position:absolute;inset:0;background:var(--bg)}
-  .dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) sepia(.05)}
+  .dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) sepia(.3)}
   .card{position:absolute;z-index:1000;background:var(--panel);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px #0008}
   #top{left:8px;right:8px;top:8px;max-width:420px;padding:8px}
   #top b{display:flex;align-items:center;gap:10px;margin:0 2px 8px;color:var(--text);font-size:17px}
   input,select,button{font:inherit;color:var(--text);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:8px}
   button{cursor:pointer}
+  input[type=checkbox],input[type=range]{accent-color:var(--accent)}
   #find{display:flex;gap:6px}
   #find input{flex:1;min-width:0;font-size:16px}
   #hits button{display:block;width:100%;text-align:left;margin-top:6px}
@@ -35,7 +36,7 @@ export const PAGE = `<!doctype html>
   .stats{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;margin-top:8px;color:var(--muted);font-size:12px}
   .stats strong{display:block;color:var(--text);font-size:17px}
   #status,#clean{display:block;margin-top:8px;color:var(--muted);font-size:12px}
-  .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#1e1d1cd9;color:var(--text);border:1px solid var(--line)}
+  .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#1c1708d9;color:var(--text);border:1px solid var(--line)}
   .leaflet-control-zoom{display:none}
   .pulse{pointer-events:none}
   .pulse circle,.pulse path{fill:none;stroke:#a855f7;stroke-width:1.3;animation:wave 2.6s ease-out both}
@@ -58,7 +59,7 @@ export const PAGE = `<!doctype html>
 <div id="map"></div>
 <button id="mute" class="card">&#128263; Muted</button>
 <div id="top" class="card">
-  <b><img src="https://raw.githubusercontent.com/wolfosea/Wardrive-Reticulum/main/docs/logo.png" width="40" height="40" alt="">Wardrive Reticulum</b>
+  <b><img src="https://raw.githubusercontent.com/wolfosea/Wardrive-Reticulum/main/docs/logo.png" width="40" height="40" alt="">Warrigal Reticulum Map</b>
   <form id="find"><input id="q" type="search" placeholder="Search a town or address" aria-label="Search for a location"><button>Search</button></form>
   <div id="hits"></div>
 </div>
