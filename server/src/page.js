@@ -16,7 +16,7 @@ export const PAGE = `<!doctype html>
   .dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) sepia(.3)}
   .card{position:absolute;z-index:1000;background:var(--panel);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px #0008}
   #top{left:8px;right:8px;top:8px;max-width:420px;padding:8px}
-  #top b{display:flex;align-items:center;gap:10px;margin:0 2px 8px;color:var(--accent);font:500 15px Jost,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+  #top b{display:flex;align-items:center;gap:10px;margin:0 2px 8px;color:var(--accent);font:500 13px Jost,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}
   #top b img{border-radius:9px}
   input,select,button{font:inherit;color:var(--text);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:8px}
   button{cursor:pointer}
