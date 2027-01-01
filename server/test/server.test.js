@@ -86,3 +86,11 @@ test("an existing database gains the new columns and keeps its points", async ()
   const { points } = await (await fresh.fetch(new Request("https://x/api/points"), env)).json();
   assert.deepEqual(points.map((p) => [p.ulRssi, p.answers?.[0].node ?? null]), [[null, null], [-100, "0123abcd"]]);
 });
+
+test("only an app on the same computer may show the map inside itself", async () => {
+  const r = await worker.fetch(new Request("https://x/"), {});
+  const rule = r.headers.get("content-security-policy");
+  assert.equal(r.headers.get("x-frame-options"), null);
+  assert.match(rule, /^frame-ancestors /);
+  for (const from of rule.split(" ").slice(1)) assert.match(from, /^https?:\/\/(127\.0\.0\.1|localhost):\*$/);
+});
