@@ -1,0 +1,5 @@
+# warrigal-map.<account>.workers.dev, the same map as wardrive-reticulum.
+name = "warrigal-map"
+main = "index.js"
+compatibility_date = "2025-01-01"
+services = [{ binding = "MAP", service = "wardrive-reticulum" }]
