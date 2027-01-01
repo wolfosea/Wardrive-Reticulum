@@ -183,7 +183,8 @@ export default {
           "content-type": "text/html; charset=utf-8",
           "referrer-policy": "strict-origin-when-cross-origin",
           "x-content-type-options": "nosniff",
-          "x-frame-options": "DENY",
+          // Only an app running on the viewer's own computer (Columba Desktop) may show the map inside itself.
+          "content-security-policy": "frame-ancestors http://127.0.0.1:* https://127.0.0.1:* http://localhost:* https://localhost:*",
         },
       });
     }

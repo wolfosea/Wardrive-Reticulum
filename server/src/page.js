@@ -609,6 +609,33 @@ if (!$("pings").checked) layer.remove();
 draw();
 poll();
 loadRmap();
+// Inside Columba Desktop: the app gives the location (from a radio's GPS), opens links in the
+// browser and remembers the view. index.js lets nothing but an app on this computer do this.
+if (parent !== window) {
+  const tell = m => parent.postMessage({wardrive:1, ...m}, "*");
+  $("me").onclick = () => tell({ask:"location"});
+  document.addEventListener("click", e => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    e.preventDefault();
+    // Removing points asks for the admin code, so that happens in the browser.
+    if (a.id === "clean") e.stopImmediatePropagation();
+    tell({open: a.id === "clean" ? location.origin + "/" : a.href});
+  }, true);
+  const where = () => { const c = map.getCenter(); tell({view:[map.getZoom(), c.lat.toFixed(4), c.lng.toFixed(4)].join("/")}); };
+  map.on("moveend", where);
+  let mine;
+  addEventListener("message", e => {
+    const at = e.source === parent && e.data && e.data.location;
+    if (!Array.isArray(at)) return;
+    if (!at.every(Number.isFinite) || at.length !== 2) { $("status").textContent = "No location. Connect a radio that has a GPS."; return; }
+    if (mine) mine.remove();
+    mine = L.circleMarker(at, {radius:8, color:"#fff", weight:3, fillColor:"#2563eb", fillOpacity:1}).addTo(map);
+    map.setView(at, Math.max(map.getZoom(), 15));
+  });
+  tell({ready:1});
+  where();
+}
 </script>
 </body>
 </html>`;
