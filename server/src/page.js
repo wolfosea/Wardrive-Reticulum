@@ -4,7 +4,8 @@ export const PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Warrigal Reticulum Map</title>
-<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/wolfosea/Wardrive-Reticulum/main/docs/logo.png">
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/wolfosea/Wardrive-Reticulum/main/docs/warrigal-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@500&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin=""></script>
 <style>
@@ -15,7 +16,8 @@ export const PAGE = `<!doctype html>
   .dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) sepia(.3)}
   .card{position:absolute;z-index:1000;background:var(--panel);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px #0008}
   #top{left:8px;right:8px;top:8px;max-width:420px;padding:8px}
-  #top b{display:flex;align-items:center;gap:10px;margin:0 2px 8px;color:var(--text);font-size:17px}
+  #top b{display:flex;align-items:center;gap:10px;margin:0 2px 8px;color:var(--accent);font:500 15px Jost,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+  #top b img{border-radius:9px}
   input,select,button{font:inherit;color:var(--text);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:8px}
   button{cursor:pointer}
   input[type=checkbox],input[type=range]{accent-color:var(--accent)}
@@ -59,7 +61,7 @@ export const PAGE = `<!doctype html>
 <div id="map"></div>
 <button id="mute" class="card">&#128263; Muted</button>
 <div id="top" class="card">
-  <b><img src="https://raw.githubusercontent.com/wolfosea/Wardrive-Reticulum/main/docs/logo.png" width="40" height="40" alt="">Warrigal Reticulum Map</b>
+  <b><img src="https://raw.githubusercontent.com/wolfosea/Wardrive-Reticulum/main/docs/warrigal-icon.png" width="40" height="40" alt="">Warrigal Reticulum Map</b>
   <form id="find"><input id="q" type="search" placeholder="Search a town or address" aria-label="Search for a location"><button>Search</button></form>
   <div id="hits"></div>
 </div>
