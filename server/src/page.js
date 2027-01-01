@@ -418,11 +418,15 @@ function glows() {
   // Ranked against each other, so quiet areas still show a spread from blue to red.
   const rates = [...spots.values()].map(v => v[1]).sort((a, b) => a - b);
   const g = heat.getContext("2d", {willReadFrequently:true});
+  // Zooming out piles spots on top of each other. Each is turned down by how many more neighbours
+  // it has than it would at zoom 10, so an area keeps about the same heat at every zoom.
+  const out = Math.max(0, 10 - map.getZoom()), at = [...spots.values()].map(([n]) => map.latLngToContainerPoint([n[0], n[1]]));
+  const near = (p, reach) => at.filter(q => p.distanceTo(q) < reach).length;
   for (const [n, rate] of spots.values()) {
     const level = rates.length > 1 ? rates.indexOf(rate) / (rates.length - 1) : .5;
     const p = map.latLngToContainerPoint([n[0], n[1]]), x = (p.x + edge) * k, y = (p.y + edge) * k;
     // Shrinks gently as you zoom out, slower than the map does, so the heat is never lost.
-    const r = (60 + level * 50) * Math.max(.6, Math.min(1.1, Math.pow(2, (map.getZoom() - 10) * .25))) * k, warm = Math.min(1, (.2 + level * .5) * $("heatlevel").value / 100);
+    const r = (60 + level * 50) * Math.max(.6, Math.min(1.1, Math.pow(2, (map.getZoom() - 10) * .25))) * k, warm = Math.min(1, (.2 + level * .5) * $("heatlevel").value / 100) * Math.pow(near(p, 60 / Math.pow(2, out)) / near(p, 60), .4);
     const fall = g.createRadialGradient(x, y, 0, x, y, r);
     [[0, 1], [.2, .9], [.45, .6], [.7, .28], [1, 0]].forEach(([at, part]) => fall.addColorStop(at, "rgba(0,0,0," + warm * part + ")"));
     g.fillStyle = fall; g.fillRect(x - r, y - r, 2 * r, 2 * r);
