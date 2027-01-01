@@ -67,6 +67,7 @@ export const PAGE = `<!doctype html>
   <button id="toggle"><span>Coverage key and filters</span><span>&#9662;</span></button>
   <div id="body">
     <div class="row" style="margin:0 0 8px"><label><input type="checkbox" id="pings" checked> Wardrive squares</label><label><input type="checkbox" id="heat" checked> Heat map</label></div>
+    <div class="row" style="margin:0 0 8px"><label style="display:flex;align-items:center;gap:8px">Heat intensity <input type="range" id="heatlevel" min="25" max="250" step="5" value="100" style="flex:1;min-width:0;padding:0"></label></div>
     <div class="types" id="types"></div>
     <div id="scale"></div>
     <div class="row">
@@ -233,7 +234,7 @@ function draw() {
 }
 
 // View settings stay in this browser; the position can be shared in the address.
-const PREFS = ["age", "view", "paint", "alpha", "edges", "rmap", "live", "pings", "heat", "groups"];
+const PREFS = ["age", "view", "paint", "alpha", "edges", "rmap", "live", "pings", "heat", "groups", "heatlevel"];
 const value = el => el.type === "checkbox" ? el.checked : el.value;
 function keep() {
   try { localStorage.setItem("view", JSON.stringify(PREFS.map(id => value($(id))))); } catch (e) {}
@@ -419,7 +420,7 @@ function glows() {
     const level = rates.length > 1 ? rates.indexOf(rate) / (rates.length - 1) : .5;
     const p = map.latLngToContainerPoint([n[0], n[1]]), x = (p.x + edge) * k, y = (p.y + edge) * k;
     // Shrinks gently as you zoom out, slower than the map does, so the heat is never lost.
-    const r = (60 + level * 50) * Math.max(.6, Math.min(1.1, Math.pow(2, (map.getZoom() - 10) * .25))) * k, warm = .2 + level * .5;
+    const r = (60 + level * 50) * Math.max(.6, Math.min(1.1, Math.pow(2, (map.getZoom() - 10) * .25))) * k, warm = Math.min(1, (.2 + level * .5) * $("heatlevel").value / 100);
     const fall = g.createRadialGradient(x, y, 0, x, y, r);
     [[0, 1], [.2, .9], [.45, .6], [.7, .28], [1, 0]].forEach(([at, part]) => fall.addColorStop(at, "rgba(0,0,0," + warm * part + ")"));
     g.fillStyle = fall; g.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -559,6 +560,7 @@ function feed() {
 map.on("moveend", () => { feed(); glows(); groupKey(); });
 map.on("resize", glows);
 $("heat").onchange = () => { keep(); glows(); };
+$("heatlevel").oninput = () => { keep(); glows(); };
 $("groups").onchange = () => { keep(); nodeDots(); groupKey(); };
 // Browsers only allow sound after a tap, so the map starts muted.
 $("mute").onclick = () => {
