@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main]
+    branches: [main, warrigal-wardrive]
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -60,7 +60,7 @@ jobs:
         run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: wardrive-reticulum-apk
+          name: warrigal-wardrive-apk
           path: app/build/outputs/apk/debug/*.apk
 
   # A tag such as v0.1 puts the built app on the releases page.
@@ -73,15 +73,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: wardrive-reticulum-apk
+          name: warrigal-wardrive-apk
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "$(ls *.apk | head -1)" "wardrive-reticulum-${GITHUB_REF_NAME}.apk"
-          apk="wardrive-reticulum-${GITHUB_REF_NAME}.apk"
+          cp "$(ls *.apk | head -1)" "warrigal-wardrive-${GITHUB_REF_NAME}.apk"
+          apk="warrigal-wardrive-${GITHUB_REF_NAME}.apk"
           # Works whether the release was made on the website (which creates the tag) or not at all.
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --latest \
-              --title "Wardrive Reticulum ${GITHUB_REF_NAME}" \
+              --title "Warrigal Wardrive ${GITHUB_REF_NAME}" \
               --notes "See docs/SETUP.md to get started, and open an issue with field reports."
           gh release upload "$GITHUB_REF_NAME" "$apk" --clobber -R "$GITHUB_REPOSITORY"

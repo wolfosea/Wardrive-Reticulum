@@ -1,5 +1,6 @@
 package net.reticulum.wardrive.ui.bots
 
+import net.reticulum.wardrive.theme.WarrigalTopBar
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -99,7 +99,7 @@ fun BotsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            WarrigalTopBar(
                 title = { Text("Bots") },
                 actions = {
                     Text(

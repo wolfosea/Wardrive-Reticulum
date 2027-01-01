@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Light grey to match the logo background -->
-    <color name="ic_launcher_background">#213052</color>
+    <!-- Black, as behind the Warrigal dingo -->
+    <color name="ic_launcher_background">#000000</color>
 </resources>

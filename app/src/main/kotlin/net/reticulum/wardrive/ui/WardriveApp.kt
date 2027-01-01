@@ -1,16 +1,16 @@
 package net.reticulum.wardrive.ui
 
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Router
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -69,8 +69,8 @@ fun WardriveApp() {
     Scaffold(
         bottomBar = {
             NavigationBar(
-                containerColor = if (onMap) Color(0xB31E1D1C) else NavigationBarDefaults.containerColor,
-                tonalElevation = if (onMap) 0.dp else NavigationBarDefaults.Elevation,
+                containerColor = if (onMap) Color(0xB3110E04) else MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 0.dp,
             ) {
                 screens.forEach { screen ->
                     NavigationBarItem(
@@ -79,26 +79,25 @@ fun WardriveApp() {
                         icon = {
                             Icon(
                                 imageVector = when (screen) {
-                                    Screen.Map -> Icons.Default.Map
-                                    Screen.Sessions -> Icons.Default.History
-                                    Screen.Bots -> Icons.Default.Router
-                                    Screen.Ranks -> Icons.Default.EmojiEvents
-                                    Screen.Log -> Icons.AutoMirrored.Filled.List
-                                    Screen.Settings -> Icons.Default.Settings
+                                    Screen.Map -> Icons.Outlined.Map
+                                    Screen.Sessions -> Icons.Outlined.History
+                                    Screen.Bots -> Icons.Outlined.Router
+                                    Screen.Ranks -> Icons.Outlined.EmojiEvents
+                                    Screen.Log -> Icons.AutoMirrored.Outlined.List
+                                    Screen.Settings -> Icons.Outlined.Settings
                                 },
                                 contentDescription = screen.label,
                             )
                         },
                         label = { Text(screen.label) },
-                        colors = if (onMap) {
-                            NavigationBarItemDefaults.colors(
-                                unselectedIconColor = Color(0xFFF2F1EF),
-                                unselectedTextColor = Color(0xFFF2F1EF),
-                                selectedTextColor = Color(0xFFF59E0B),
-                            )
-                        } else {
-                            NavigationBarItemDefaults.colors()
-                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = MaterialTheme.colorScheme.primary,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                            // The bar over the map is always dark, so its colours are fixed there.
+                            unselectedIconColor = if (onMap) Color(0xFFC29A52) else MaterialTheme.colorScheme.primary,
+                            unselectedTextColor = if (onMap) Color(0xFFF2E8DC) else MaterialTheme.colorScheme.onSurface,
+                            selectedTextColor = if (onMap) Color(0xFFF2E8DC) else MaterialTheme.colorScheme.onSurface,
+                        ),
                     )
                 }
             }

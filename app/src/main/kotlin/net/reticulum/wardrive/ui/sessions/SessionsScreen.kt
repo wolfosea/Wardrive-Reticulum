@@ -1,5 +1,6 @@
 package net.reticulum.wardrive.ui.sessions
 
+import net.reticulum.wardrive.theme.WarrigalTopBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -35,7 +36,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -85,7 +85,7 @@ fun SessionsScreen(viewModel: SessionsViewModel = hiltViewModel()) {
     val liveRow = if (ui.recording) ui.rows.firstOrNull { !it.imported } else null
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Sessions") }) },
+        topBar = { WarrigalTopBar(title = { Text("Sessions") }) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         if (ui.rows.isEmpty()) {
@@ -202,7 +202,7 @@ private fun SessionCard(
     var showFormats by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(Modifier.clickable(onClick = onToggle).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

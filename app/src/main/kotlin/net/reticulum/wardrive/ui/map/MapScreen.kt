@@ -550,7 +550,7 @@ fun MapScreen(
                             .then(
                                 if (overlayFlashing) Modifier.border(
                                     width = 2.dp,
-                                    color = Color(0xFF4CAF50).copy(alpha = overlayBorderAlpha),
+                                    color = Color(0xFFC29A52).copy(alpha = overlayBorderAlpha),
                                     shape = RoundedCornerShape(8.dp),
                                 ) else Modifier
                             ),
@@ -580,7 +580,7 @@ fun MapScreen(
                 // crossed-out one while it is off.
                 Surface(
                     onClick = viewModel::toggleRuler,
-                    color = if (uiState.rulerActive) Color(0xFF4CAF50).copy(alpha = 0.75f) else Color.Black.copy(alpha = 0.45f),
+                    color = if (uiState.rulerActive) Color(0xFFC29A52).copy(alpha = 0.75f) else Color.Black.copy(alpha = 0.45f),
                     shape = RoundedCornerShape(8.dp),
                 ) {
                     Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -624,7 +624,7 @@ fun MapScreen(
                             if (following) following = false
                             else if (uiState.currentLocation != null) following = true
                         },
-                        containerColor = if (following) Color(0xFF4CAF50) else MaterialTheme.colorScheme.secondaryContainer,
+                        containerColor = if (following) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = if (following) Color.White else MaterialTheme.colorScheme.onSecondaryContainer,
                     ) {
                         Icon(
@@ -1389,6 +1389,10 @@ private fun OverlayModeSheetContent(
                     // lines and made that button taller than the rest. Selection is already shown by
                     // the fill colour, so drop the icon, trim the side padding, and keep one line.
                     icon = {},
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.primary,
+                        activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
                     contentPadding = PaddingValues(horizontal = 4.dp),
                     label = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {

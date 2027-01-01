@@ -1,6 +1,8 @@
 package net.reticulum.wardrive.nodeping
 
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.horizontalScroll
+import net.reticulum.wardrive.theme.PillTabs
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,11 +87,7 @@ fun LeaderboardScreen(viewModel: NodePingViewModel = hiltViewModel()) {
             }
         }
         Text(board.about, style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PERIODS.forEach { (value, label) ->
-                FilterChip(selected = days == value, onClick = { days = value }, label = { Text(label) })
-            }
-        }
+        PillTabs(PERIODS.map { it.first to it.second }, days) { days = it }
         TextButton(onClick = { refresh++ }) { Text("Refresh") }
         if (settings.name.isBlank()) Text("Add your name in Settings to appear here.")
         val list = leaders?.filter { board.score(it) > 0 }?.sortedByDescending(board.score)?.take(100)

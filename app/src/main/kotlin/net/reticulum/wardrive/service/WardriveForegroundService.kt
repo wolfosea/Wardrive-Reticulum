@@ -504,7 +504,7 @@ class WardriveForegroundService : Service() {
         return NotificationCompat.Builder(this, NOTIF_CHANNEL_ID)
             .setContentTitle(getString(if (paused) R.string.notif_title_paused_format else R.string.notif_title_format, modeLabel))
             .setContentText(if (paused) getString(R.string.notif_text_paused) else text)
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setSmallIcon(net.reticulum.wardrive.R.drawable.ic_stat_warrigal)
             .setOngoing(true)
             .addAction(
                 if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,

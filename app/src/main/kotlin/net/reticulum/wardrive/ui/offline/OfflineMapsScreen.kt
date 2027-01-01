@@ -1,5 +1,6 @@
 package net.reticulum.wardrive.ui.offline
 
+import net.reticulum.wardrive.theme.WarrigalTopBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +23,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,7 +51,7 @@ fun OfflineMapsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            WarrigalTopBar(
                 title = { Text("Offline maps") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
             )

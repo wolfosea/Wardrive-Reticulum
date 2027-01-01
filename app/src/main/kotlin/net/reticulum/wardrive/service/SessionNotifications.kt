@@ -41,7 +41,7 @@ object SessionNotifications {
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(context.getString(R.string.notif_title_inactive))
             .setContentText(context.getString(R.string.notif_text_inactive))
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setSmallIcon(net.reticulum.wardrive.R.drawable.ic_stat_warrigal)
             .setOngoing(false)
             .addAction(android.R.drawable.ic_media_play, context.getString(R.string.notif_action_start), startPendingIntent)
             .build()

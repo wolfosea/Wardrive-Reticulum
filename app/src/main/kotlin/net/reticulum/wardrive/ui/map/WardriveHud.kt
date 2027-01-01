@@ -46,10 +46,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import net.reticulum.wardrive.nodeping.NodePingStatus
 
-// See-through warm grey panels, the same in light and dark so the map stays readable underneath.
-internal val HudPanel = Color(0xB31E1D1C)
-internal val HudText = Color(0xFFF2F1EF)
-private val HudAccent = Color(0xFFF59E0B)
+// See-through Warrigal panels, the same in light and dark so the map stays readable underneath.
+internal val HudPanel = Color(0xB3110E04)
+internal val HudText = Color(0xFFF2E8DC)
+private val HudAccent = Color(0xFFC29A52)
 private val Net = Color(0xFF00C000)
 private val Rf = Color(0xFFFFD600)
 private val Heard = Color(0xFFC05BD6)
@@ -92,7 +92,7 @@ internal fun HudCounters(status: NodePingStatus, uploaded: Int, battery: Int?, c
             }
         }
         Row(
-            Modifier.clip(RoundedCornerShape(10.dp)).background(HudPanel)
+            Modifier.clip(RoundedCornerShape(18.dp)).background(HudPanel)
                 .clickable {
                     about = "Your radio" to "Battery of the radio connected to your radio app, signal strength of the last reply, " +
                         "and whether the app is connected. Battery and signal need the radio app key in Settings."
@@ -118,10 +118,10 @@ internal fun HudCounters(status: NodePingStatus, uploaded: Int, battery: Int?, c
 private fun Chip(colour: Color, value: String, icon: ImageVector? = null, onClick: () -> Unit) {
     Row(
         Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(HudPanel)
             .clickable(onClick = onClick)
-            .border(1.dp, colour.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+            .border(1.dp, colour.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -136,7 +136,7 @@ private fun Chip(colour: Color, value: String, icon: ImageVector? = null, onClic
 @Composable
 internal fun HudRadios(status: NodePingStatus, modifier: Modifier = Modifier) {
     val small = MaterialTheme.typography.labelSmall
-    Column(modifier.width(220.dp).clip(RoundedCornerShape(10.dp)).background(HudPanel).padding(8.dp)) {
+    Column(modifier.width(220.dp).clip(RoundedCornerShape(18.dp)).background(HudPanel).padding(8.dp)) {
         Text(
             status.message.ifBlank { "No ping yet" },
             color = HudText, style = small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -197,7 +197,7 @@ internal fun HudBottomBar(
         note?.let {
             Text(
                 it,
-                Modifier.clip(RoundedCornerShape(10.dp)).background(HudPanel).padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.clip(RoundedCornerShape(18.dp)).background(HudPanel).padding(horizontal = 8.dp, vertical = 4.dp),
                 color = HudAccent,
                 style = MaterialTheme.typography.labelSmall,
             )
@@ -253,7 +253,7 @@ private fun Pill(
     filled: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val ink = if (filled) Color(0xFF1E1D1C) else colour
+    val ink = if (filled) Color(0xFF110E04) else colour
     Column(
         modifier
             .alpha(if (enabled) 1f else 0.4f)

@@ -18,14 +18,14 @@ android {
         applicationId = "io.github.wolfosea.wardrivereticulum"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         // A test build installs beside the released app, so trying a branch never touches its data.
         if (System.getenv("TEST_BUILD") == "true") {
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
-            manifestPlaceholders["appLabel"] = "Wardrive TEST"
+            manifestPlaceholders["appLabel"] = "Warrigal TEST"
         }
         // The team's map address, filled in by the GitHub build when the map is deployed.
         val mapUrl = System.getenv("MAP_URL").orEmpty()

@@ -1,9 +1,12 @@
-# Wardrive Reticulum
+# Warrigal Wardrive
 
-<img src="docs/logo.png" width="96" alt="">
+<p align="center"><img src="docs/logo.jpg" width="480" alt="Warrigal Wardrive: a running dingo drawn as a network of stars"></p>
 
 Map LoRa coverage on [Reticulum](https://reticulum.network) networks while you drive or walk, using an
 RNode and your Android phone. Results go on a shared public map.
+
+Part of the Warrigal family, alongside [Warrigal chat](https://github.com/wolfosea/Warrigal). Warrigal is
+the Dharawal word for the dingo. This app was formerly called Wardrive Reticulum.
 
 **[Download the app](../../releases)** · **[Public map](https://wardrive-reticulum.wolfoseacnasaig.workers.dev)** · **[Setup guide](docs/SETUP.md)**
 
